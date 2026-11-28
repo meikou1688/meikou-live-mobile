@@ -747,6 +747,12 @@ class StreamController(private val app: Context) {
       filters.remove(id)?.let { gl.removeFilter(it) }
       chain.remove(id)
     }
+    // 順序變了：保留最多「已經是正確順序」的圖層不動，只把被拖動的那幾個拿出來再放回正確位置
+    val keep = LayerOrder.stable(chain, want)
+    chain.toList().filter { it !in keep }.forEach { id ->
+      filters.remove(id)?.let { gl.removeFilter(it) }
+      chain.remove(id)
+    }
     var pos = 0
     for (id in want) {
       if (chain.getOrNull(pos) == id) { pos++; continue }
@@ -940,6 +946,18 @@ class StreamController(private val app: Context) {
     if (i < 0 || j !in layers.indices) return
     val list = layers.toMutableList()
     list[i] = list[j].also { list[j] = list[i] }
+    setLayers(list)
+    syncLayers()
+  }
+
+  /** 拖曳排序：把圖層移到清單第 index 個（0＝最下面） */
+  fun moveLayerTo(id: String, index: Int) {
+    val i = layers.indexOfFirst { it.id == id }
+    if (i < 0) return
+    val list = layers.toMutableList()
+    val l = list.removeAt(i)
+    list.add(index.coerceIn(0, list.size), l)
+    if (list.map { it.id } == layers.map { it.id }) return
     setLayers(list)
     syncLayers()
   }

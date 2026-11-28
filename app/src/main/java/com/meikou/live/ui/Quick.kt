@@ -9,7 +9,17 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +47,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -154,7 +165,34 @@ fun LayerStrip(
     StripButton(R.drawable.ic_chevron_down, "收起") { c.stripOpen = false }
     // 全部隱藏
     if (c.layers.any { it.visible }) StripButton(R.drawable.ic_hide_all, "清畫面") { c.hideAllLayers() }
-    c.layers.reversed().forEach { l -> StripChip(c, l, onEditLayer, onOpenLayers) }
+    // 長按後左右拖曳＝調整上下層（往左＝往上層）
+    val shown = c.layers.reversed()
+    val stepPx = with(LocalDensity.current) { 57.dp.toPx() }
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragDx by remember { mutableFloatStateOf(0f) }
+    val from = shown.indexOfFirst { it.id == dragId }
+    val to = if (from < 0) -1 else (from + (dragDx / stepPx).roundToInt()).coerceIn(0, shown.size - 1)
+    shown.forEachIndexed { j, l ->
+      val shift = when {
+        from < 0 || j == from -> 0f
+        from < to && j in (from + 1)..to -> -stepPx
+        from > to && j in to until from -> stepPx
+        else -> 0f
+      }
+      StripChip(
+        c, l, onEditLayer, onOpenLayers,
+        dragging = l.id == dragId, dragDx = if (l.id == dragId) dragDx else 0f, shift = shift,
+        onDragStart = { dragId = l.id; dragDx = 0f },
+        onDrag = { dragDx += it },
+        onDragEnd = {
+          if (from >= 0 && to != from) {
+            // 畫面上是「上層在左」，清單是「下層在前」
+            c.moveLayerTo(l.id, shown.size - 1 - to)
+          }
+          dragId = null; dragDx = 0f
+        },
+      )
+    }
     // 新增
     Box {
       StripButton(R.drawable.ic_plus, "新增") { addMenu = true }
@@ -191,14 +229,66 @@ private fun StripButton(icon: Int, label: String, onClick: () -> Unit) {
 
 
 @Composable
-private fun StripChip(c: StreamController, l: Layer, onEditLayer: (String) -> Unit, onOpenLayers: (EffectsTab, Boolean) -> Unit) {
+private fun StripChip(
+  c: StreamController, l: Layer, onEditLayer: (String) -> Unit, onOpenLayers: (EffectsTab, Boolean) -> Unit,
+  dragging: Boolean, dragDx: Float, shift: Float,
+  onDragStart: () -> Unit, onDrag: (Float) -> Unit, onDragEnd: () -> Unit,
+) {
   var menu by remember { mutableStateOf(false) }
   val bmp by produceState<Bitmap?>(null, l.id, l.source, l.text) { value = withContext(Dispatchers.IO) { c.thumbnail(l) } }
-  Box {
+  val haptic = LocalHapticFeedback.current
+  val animShift by animateFloatAsState(shift, label = "shift")
+  // 手勢處理只建立一次，裡面要用最新的資料和回呼
+  val layerNow by rememberUpdatedState(l)
+  val startCb by rememberUpdatedState(onDragStart)
+  val dragCb by rememberUpdatedState(onDrag)
+  val endCb by rememberUpdatedState(onDragEnd)
+  Box(
+    Modifier.zIndex(if (dragging) 1f else 0f)
+      .graphicsLayer {
+        translationX = if (dragging) dragDx else animShift
+        val sc = if (dragging) 1.12f else 1f
+        scaleX = sc; scaleY = sc
+      },
+  ) {
     Column(
       Modifier.width(52.dp).clip(RoundedCornerShape(10.dp))
-        .combinedClickable(onClick = { c.setLayerVisible(l.id, !l.visible) }, onLongClick = { menu = true })
-        .semantics { contentDescription = l.name + if (l.visible) "，顯示中，點一下隱藏" else "，已隱藏，點一下顯示" },
+        .pointerInput(l.id) {
+          // 點一下＝顯示／隱藏；長按不動放開＝選單；長按後拖曳＝調整上下層；一開始就滑動＝捲動整排
+          awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val result = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+              while (true) {
+                val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull "cancel"
+                if (!ch.pressed) return@withTimeoutOrNull "tap"
+                if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull "cancel"
+              }
+              @Suppress("UNREACHABLE_CODE") "cancel"
+            }
+            when (result) {
+              "tap" -> c.setLayerVisible(layerNow.id, !layerNow.visible)
+              null -> {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                startCb()
+                var far = 0f
+                var total = 0f
+                while (true) {
+                  val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                  if (!ch.pressed) break
+                  val dx = ch.positionChange().x
+                  total += dx
+                  far = maxOf(far, kotlin.math.abs(total))
+                  ch.consume()
+                  dragCb(dx)
+                }
+                if (far < viewConfiguration.touchSlop) menu = true
+                endCb()
+              }
+              else -> Unit
+            }
+          }
+        }
+        .semantics { contentDescription = l.name + if (l.visible) "，顯示中，點一下隱藏；長按拖曳可調整上下層" else "，已隱藏，點一下顯示" },
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Box(

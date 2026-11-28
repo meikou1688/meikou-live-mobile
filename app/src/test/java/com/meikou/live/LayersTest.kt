@@ -127,6 +127,16 @@ class LayersTest {
     near(m[1], 0.7152f, 1e-4f)
   }
 
+  @Test fun reorderMovesOnlyTheDraggedLayer() {
+    // 把最下面的 A 拖到最上面：B、C、D 都不用動
+    assertEquals(setOf("B", "C", "D"), LayerOrder.stable(listOf("A", "B", "C", "D"), listOf("B", "C", "D", "A")))
+    // 把 D 拖到中間
+    assertEquals(setOf("A", "B", "C"), LayerOrder.stable(listOf("A", "B", "C", "D"), listOf("A", "D", "B", "C")))
+    // 沒變
+    assertEquals(setOf("A", "B"), LayerOrder.stable(listOf("A", "B"), listOf("A", "B")))
+    assertEquals(emptySet<String>(), LayerOrder.stable(emptyList(), listOf("A")))
+  }
+
   @Test fun stickerIndexIsValid() {
     val root = listOf(File("src/main/assets"), File("app/src/main/assets")).first { it.exists() }
     val cats = StickerCatalog.parse(File(root, "stickers/index.json").readText())

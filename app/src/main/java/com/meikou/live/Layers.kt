@@ -136,6 +136,26 @@ object Fit {
   }
 }
 
+object LayerOrder {
+  /**
+   * 濾鏡鏈目前的順序 current、想要的順序 want，回傳可以不動的圖層（最長的「相對順序已正確」子序列）。
+   * 例如把一個圖層從最下面拖到最上面，只有它要重新放，其他都不動、不會閃。
+   */
+  fun stable(current: List<String>, want: List<String>): Set<String> {
+    val seq = want.filter { it in current }.map { current.indexOf(it) }
+    if (seq.isEmpty()) return emptySet()
+    val len = IntArray(seq.size) { 1 }
+    val prev = IntArray(seq.size) { -1 }
+    for (i in seq.indices) for (j in 0 until i) {
+      if (seq[j] < seq[i] && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prev[i] = j }
+    }
+    var k = len.indices.maxByOrNull { len[it] }!!
+    val out = HashSet<String>()
+    while (k >= 0) { out += current[seq[k]]; k = prev[k] }
+    return out
+  }
+}
+
 /** 圖層清單存在 SharedPreferences（JSON），檔案在 APP 資料夾 layers/ */
 class LayerStore(context: Context) {
   private val prefs = context.getSharedPreferences("meikou_layers", Context.MODE_PRIVATE)
