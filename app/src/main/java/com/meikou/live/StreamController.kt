@@ -79,6 +79,18 @@ class StreamController(private val app: Context) {
   var zoom by mutableStateOf(1f); private set
   var zoomMin by mutableStateOf(1f); private set
   var zoomMax by mutableStateOf(1f); private set
+  /** 變焦按鈕（哪些是實體鏡頭、哪些是數位放大） */
+  var zoomStops by mutableStateOf<List<ZoomStop>>(emptyList()); private set
+  /** 正在用「分開列的鏡頭」時是那顆的相機 ID，否則 null */
+  var separateLens by mutableStateOf<String?>(null); private set
+  /** 畫面上的圖層快捷列是否展開 */
+  var stripOpen by mutableStateOf(true)
+  /** 文字分頁正在編輯的姓名標（null＝新增） */
+  var editTextId by mutableStateOf<String?>(null)
+  /** 收音來源 */
+  val mics = MicManager(app) { main.post(it) }
+  /** 左右聲道音量（0–1，給音量標用；不是 Compose state，畫面自己定時讀） */
+  val levels get() = mixer.levels
   var chatConfig by mutableStateOf(store.loadChat()); private set
 
   var link by mutableStateOf(LinkState.IDLE); private set
@@ -189,6 +201,7 @@ class StreamController(private val app: Context) {
     prepared = ok
     if (!ok) message = "相機或麥克風初始化失敗"
     (stream.audioSource as? MicrophoneSource)?.setAudioEffect(mixer)
+    applyMic()
     bitrateAdapter = newAdapter()
     applyEffects()
     return ok
@@ -220,6 +233,7 @@ class StreamController(private val app: Context) {
   }
 
   fun release() {
+    mics.stop()
     stopAllMedia()
     stopStream()
     if (stream.isRecording) stream.stopRecord()
@@ -516,6 +530,7 @@ class StreamController(private val app: Context) {
       frontCamera = it.getCameraFacing() == CameraHelper.Facing.FRONT
       aeAfLocked = false
       zoom = 1f
+      separateLens = null
       refreshZoomSoon()
     }
   }
@@ -526,6 +541,17 @@ class StreamController(private val app: Context) {
     micMuted = mixer.micMuted
   }
 
+  /** 套用收音來源（直播中也可以換，會立刻切過去） */
+  fun applyMic() {
+    val src = stream.audioSource as? MicrophoneSource ?: return
+    runCatching { src.setPreferredDevice(mics.activeDevice()) }
+  }
+
+  init {
+    mics.onChanged = { note -> applyMic(); note?.let { message = it } }
+    mics.start()
+  }
+
   // ---------- 變焦（鏡頭） ----------
 
   /** 相機打開需要一點時間，稍後再讀變焦範圍 */
@@ -534,13 +560,60 @@ class StreamController(private val app: Context) {
     main.postDelayed({ refreshZoom() }, 1500)
   }
 
+  private var mainBackId: String? = null
+  private var lensCache: Pair<List<Float>, List<LensInfo>>? = null
+
   private fun refreshZoom() {
     val cam = stream.videoSource as? Camera2Source ?: return
     runCatching {
       val r = cam.getZoomRange()
       zoomMin = r.lower; zoomMax = r.upper
       zoom = cam.getZoom()
+      val back = cam.getCameraFacing() == CameraHelper.Facing.BACK
+      if (back && separateLens == null) {
+        val id = cam.getCurrentCameraId()
+        if (mainBackId != id || lensCache == null) { mainBackId = id; lensCache = Lens.probe(app, id) }
+      }
+      zoomStops = if (back) {
+        val (phys, sep) = lensCache ?: (emptyList<Float>() to emptyList())
+        // 用分開的鏡頭時，範圍要用主鏡頭的（記住的）
+        if (separateLens == null) Lens.stops(zoomMin, zoomMax, phys, sep) else zoomStops
+      } else Lens.stops(zoomMin, zoomMax, emptyList(), emptyList())
     }
+  }
+
+  /** 畫面上顯示的倍率（用分開的鏡頭時要乘上那顆的倍率） */
+  val displayZoom: Float
+    get() = separateLens?.let { id -> (zoomStops.firstOrNull { it.cameraId == id }?.value ?: 1f) * zoom } ?: zoom
+
+  /** 現在是實體鏡頭還是數位放大，以及鏡頭名稱 */
+  val lensLabel: String
+    get() {
+      separateLens?.let { id -> return if (zoom < 1.1f) "實體 · " + (zoomStops.firstOrNull { it.cameraId == id }?.label ?: "鏡頭") else "數位" }
+      val hit = zoomStops.firstOrNull { it.physical && it.cameraId == null && kotlin.math.abs(it.value / zoom - 1f) < 0.12f }
+      return if (hit != null) "實體 · " + hit.label else "數位"
+    }
+
+  /** 點變焦按鈕：同一個相機就調倍率；分開列的鏡頭要換相機 ID */
+  fun selectZoomStop(stop: ZoomStop) {
+    val cam = stream.videoSource as? Camera2Source ?: return
+    val target = stop.cameraId
+    runCatching {
+      when {
+        target != null && separateLens != target -> {
+          cam.openCameraId(target)
+          separateLens = target
+          zoom = 1f
+          main.postDelayed({ refreshZoom() }, 700)
+        }
+        target == null && separateLens != null -> {
+          separateLens = null
+          mainBackId?.let { cam.openCameraId(it) }
+          main.postDelayed({ refreshZoom(); zoomTo(stop.value) }, 700)
+        }
+        else -> zoomTo(stop.value)
+      }
+    }.onFailure { message = "這顆鏡頭打不開" }
   }
 
   fun zoomTo(level: Float) {

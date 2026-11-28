@@ -50,8 +50,8 @@ import com.meikou.live.Target
 import kotlinx.coroutines.delay
 
 enum class Mode(val label: String) { REC("錄影"), LIVE("直播"), CAM("導播機") }
-enum class Sheet { NONE, EFFECTS, DESTINATIONS, CAMERA }
-enum class EffectsTab(val label: String) { BEAUTY("美顏"), FILTER("濾鏡"), TEXT("文字"), LAYERS("圖層") }
+enum class Sheet { NONE, EFFECTS, DESTINATIONS, CAMERA, MIC }
+enum class EffectsTab(val label: String) { BEAUTY("美顏"), FILTER("濾鏡"), LAYERS("圖層"), TEXT("文字") }
 
 @Composable
 fun MeikouApp(
@@ -92,7 +92,16 @@ fun MeikouApp(
   BackHandler(enabled = sheet != Sheet.NONE) { sheet = Sheet.NONE }
   BackHandler(enabled = sheet == Sheet.NONE && streaming) { confirmEnd = true }
 
-  val openEffects: (EffectsTab) -> Unit = { tab = it; sheet = Sheet.EFFECTS }
+  var stickers by remember { mutableStateOf(false) }
+  val openEffects: (EffectsTab) -> Unit = {
+    if (it == EffectsTab.TEXT) c.editTextId = null
+    tab = it; stickers = false; sheet = Sheet.EFFECTS
+  }
+  val openLayers: (EffectsTab, Boolean) -> Unit = { t, st -> tab = t; stickers = st; sheet = Sheet.EFFECTS }
+  val strip: @Composable (Modifier) -> Unit = { m ->
+    LayerStrip(c, onEditLayer = { editingLayer = it; sheet = Sheet.NONE }, onOpenLayers = openLayers, modifier = m)
+  }
+  val openMic = { sheet = Sheet.MIC }
 
   Box(Modifier.fillMaxSize().background(Color.Black)) {
     CameraPreview(c, Modifier.fillMaxSize())
@@ -107,6 +116,8 @@ fun MeikouApp(
         onEffects = openEffects,
         onSettings = { sheet = Sheet.DESTINATIONS },
         onCamera = { sheet = Sheet.CAMERA },
+        onMic = openMic,
+        strip = strip,
         onGallery = onOpenGallery,
       )
     } else {
@@ -114,15 +125,16 @@ fun MeikouApp(
         if (c.target == Target.CAMERA) {
           CameraLiveOverlay(c, landscape, onSettings = { sheet = Sheet.CAMERA }, onDim = { dimmed = true })
         } else {
-          LiveOverlay(c, landscape, onEffects = openEffects, onEnd = { confirmEnd = true })
+          LiveOverlay(c, landscape, onEffects = openEffects, onEnd = { confirmEnd = true }, onMic = openMic, strip = strip)
         }
       }
     }
 
     when (sheet) {
       Sheet.EFFECTS -> if (editingLayer == null) EffectsSheet(c, landscape, tab, onTab = { tab = it }, onClose = { sheet = Sheet.NONE },
-        onEditLayer = { editingLayer = it; sheet = Sheet.NONE })
-      Sheet.DESTINATIONS -> DestinationsScreen(c, landscape, onClose = { sheet = Sheet.NONE })
+        onEditLayer = { editingLayer = it; sheet = Sheet.NONE }, startStickers = stickers)
+      Sheet.MIC -> MicSheet(c, landscape, onClose = { sheet = Sheet.NONE })
+      Sheet.DESTINATIONS -> DestinationsScreen(c, landscape, onClose = { sheet = Sheet.NONE }, onMic = openMic)
       Sheet.CAMERA -> CameraLinkSheet(c, landscape, onClose = { sheet = Sheet.NONE }, onEnd = { confirmEnd = true })
       Sheet.NONE -> Unit
     }

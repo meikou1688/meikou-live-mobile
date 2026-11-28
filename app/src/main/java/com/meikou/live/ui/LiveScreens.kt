@@ -76,11 +76,15 @@ private val Amber = Color(0xFFF2A33A)
 // ---------------- 直播中 ----------------
 
 @Composable
-fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: (EffectsTab) -> Unit, onEnd: () -> Unit) {
+fun LiveOverlay(
+  c: StreamController, landscape: Boolean, onEffects: (EffectsTab) -> Unit, onEnd: () -> Unit,
+  onMic: () -> Unit = {}, strip: @Composable (Modifier) -> Unit = {},
+) {
   val header: @Composable () -> Unit = {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LiveBadge(c.liveSeconds, c.link == LinkState.RETRYING, c.link == LinkState.CONNECTING)
+        AudioMeter(c)
         ViewersPill(c)
       }
       Row(
@@ -100,6 +104,7 @@ fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: (EffectsTab)
       Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         ZoomChips(c, Modifier.padding(bottom = 10.dp))
         if (showChat) ChatPanel(c, Modifier.padding(start = 12.dp, end = 72.dp, bottom = 10.dp).fillMaxWidth())
+        Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) { strip(Modifier) }
         Row(
           Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(C.Panel)
@@ -107,7 +112,7 @@ fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: (EffectsTab)
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.Top,
         ) {
-          LiveTools(c, onEffects)
+          LiveTools(c, onEffects, onMic = onMic)
           EndButton(onEnd, Modifier.padding(top = 1.dp))
         }
       }
@@ -117,9 +122,16 @@ fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: (EffectsTab)
       // 右側五個按鈕：放不下文字時只顯示圖示
       val labels = maxHeight >= labeledColumnHeight(5, 6.dp, extra = 24.dp)
       Box(Modifier.padding(16.dp)) { header() }
-      ZoomChips(c, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp, end = 92.dp))
-      if (showChat) {
-        ChatPanel(c, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp).widthIn(max = 340.dp))
+      // 下方：留言＋圖層快捷列，右邊是變焦
+      Row(
+        Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 104.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          if (showChat) ChatPanel(c, Modifier.widthIn(max = 340.dp))
+          strip(Modifier)
+        }
+        ZoomChips(c)
       }
       Column(
         Modifier.align(Alignment.CenterEnd).width(92.dp).fillMaxHeight()
@@ -128,7 +140,7 @@ fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: (EffectsTab)
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceEvenly,
       ) {
-        LiveTools(c, onEffects, labels)
+        LiveTools(c, onEffects, labels, onMic)
         LabeledIcon(R.drawable.ic_stop, "結束", onEnd, bg = C.Red, tint = Color.White, showLabel = labels)
       }
     }
@@ -188,11 +200,11 @@ private fun ChatBubble(m: ChatMessage) {
 }
 
 @Composable
-private fun LiveTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labels: Boolean = true) {
+private fun LiveTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labels: Boolean = true, onMic: () -> Unit = {}) {
   LabeledIcon(
     if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
     if (c.micMuted) "已靜音" else "麥克風", c::toggleMic,
-    bg = if (c.micMuted) C.Red else C.Surface2, showLabel = labels,
+    bg = if (c.micMuted) C.Red else C.Surface2, showLabel = labels, onLongClick = onMic,
   )
   LabeledIcon(R.drawable.ic_flip, "翻轉", c::switchCamera, bg = C.Surface2, showLabel = labels)
   LabeledIcon(R.drawable.ic_sparkle, "美顏", { onEffects(EffectsTab.BEAUTY) }, bg = C.Surface2, showLabel = labels)
@@ -243,6 +255,7 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
         contentAlignment = Alignment.Center,
       ) { Text(c.cameraLink.name, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
       if (c.cameraLink.hasTally) TallyBadge(c)
+      AudioMeter(c)
     }
 
     val linkText = when (c.link) {

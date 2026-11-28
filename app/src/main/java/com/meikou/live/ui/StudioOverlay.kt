@@ -31,6 +31,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -120,6 +122,8 @@ fun StudioOverlay(
   onSettings: () -> Unit,
   onCamera: () -> Unit,
   onGallery: () -> Unit,
+  onMic: () -> Unit = {},
+  strip: @Composable (Modifier) -> Unit = {},
 ) {
   val info = modeInfo(c, mode)
   val onPill = if (mode == Mode.CAM) onCamera else onSettings
@@ -150,20 +154,26 @@ fun StudioOverlay(
           SelectorPill(info.pill, onPill, Modifier.weight(1f, fill = false).padding(horizontal = 10.dp))
           GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera)
         }
-        if (c.isRecording) RecBadge(c.recSeconds, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
+        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
 
         // 右側工具
         Column(
           Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 12.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
-        ) { SideTools(c, onEffects, labels) }
+        ) { SideTools(c, onEffects, labels, onMic) }
       }
 
-      // 變焦（鏡頭）切換，放在控制面板上方
+      // 控制面板上方：變焦（鏡頭）＋圖層快捷列
       val density = androidx.compose.ui.platform.LocalDensity.current
-      ZoomChips(c, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safe)
-        .padding(bottom = if (collapsed) 54.dp else with(density) { panelH.toDp() } + 10.dp))
+      Column(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(safe)
+          .padding(bottom = if (collapsed) 54.dp else with(density) { panelH.toDp() } + 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        ZoomChips(c)
+        Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) { strip(Modifier) }
+      }
 
       // 下方控制面板：半透明、貼齊螢幕底部，往下滑收起
       AnimatedVisibility(
@@ -206,7 +216,7 @@ fun StudioOverlay(
     Box(Modifier.fillMaxSize()) {
       Box(Modifier.fillMaxSize().windowInsetsPadding(safe)) {
         // 左側：細長半透明工具列（只有圖示），不擋畫面
-        SlimToolbar(c, onSettings, onEffects, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 12.dp))
+        SlimToolbar(c, onSettings, onEffects, onMic, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 12.dp))
         // 中間上方：平台 + 翻轉
         val endGap = if (collapsed) 40.dp else 120.dp
         Row(
@@ -217,13 +227,21 @@ fun StudioOverlay(
           SelectorPill(info.pill, onPill)
           GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera)
         }
-        if (c.isRecording) RecBadge(c.recSeconds, Modifier.align(Alignment.TopCenter).padding(top = 64.dp, end = endGap))
-        ZoomChips(c, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp, end = endGap))
-        // 左下狀態
-        Row(
-          Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 14.dp)
-            .clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(horizontal = 12.dp, vertical = 7.dp),
-        ) { StatusLine(info) }
+        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopCenter).padding(top = 64.dp, end = endGap))
+        // 下方：圖層快捷列；最下面一排是狀態和變焦
+        Column(
+          Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.dp, bottom = 12.dp, end = endGap + 8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          strip(Modifier)
+          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+              Modifier.clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(horizontal = 12.dp, vertical = 7.dp),
+            ) { StatusLine(info) }
+            Spacer(Modifier.weight(1f))
+            ZoomChips(c)
+          }
+        }
       }
 
       // 右側控制面板：半透明、貼齊螢幕右邊，往右滑收起
@@ -266,35 +284,36 @@ fun StudioOverlay(
   }
 }
 
-/** 鏡頭變焦：0.6x（超廣角，手機有的話）、1x、2x…；兩指縮放也可以 */
+/**
+ * 鏡頭變焦按鈕：有小圓點的是實體鏡頭（超廣角／主鏡頭／長焦），沒有的是數位放大。
+ * 最後的小字告訴你現在用的是實體鏡頭還是數位變焦。兩指縮放也可以。
+ */
 @Composable
 fun ZoomChips(c: StreamController, modifier: Modifier = Modifier) {
-  val stops = remember(c.zoomMin, c.zoomMax) {
-    buildList {
-      if (c.zoomMin < 0.95f) add(c.zoomMin)
-      add(1f)
-      listOf(2f, 3f, 5f, 10f).filter { it <= c.zoomMax + 0.01f }.take(if (c.zoomMin < 0.95f) 2 else 3).forEach { add(it) }
-    }
-  }
+  val stops = c.zoomStops
   if (stops.size < 2) return
-  val nearest = stops.minByOrNull { kotlin.math.abs(kotlin.math.ln(it / c.zoom)) }
+  val shown = c.displayZoom
+  val active = c.separateLens?.let { id -> stops.firstOrNull { it.cameraId == id } }
+    ?: stops.filter { it.cameraId == null }.minByOrNull { kotlin.math.abs(kotlin.math.ln(it.value / shown)) }
   Row(
     modifier.clip(RoundedCornerShape(18.dp)).background(C.Glass).padding(3.dp),
     horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
   ) {
     stops.forEach { z ->
-      val on = z == nearest
-      val label = if (on) fmtZoom(c.zoom) + "x" else fmtZoom(z)
+      val on = z == active
+      val label = if (on) fmtZoom(shown) + "x" else fmtZoom(z.value)
       Box(
-        Modifier.size(if (on) 44.dp else 34.dp, 32.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.size(if (on) 46.dp else 34.dp, 34.dp).clip(RoundedCornerShape(17.dp))
           .background(if (on) Color(0x33FFFFFF) else Color.Transparent)
-          .clickable(role = Role.Button) { c.zoomTo(z) }
-          .semantics { contentDescription = "變焦 ${fmtZoom(z)} 倍" },
+          .clickable(role = Role.Button) { c.selectZoomStop(z) }
+          .semantics { contentDescription = "變焦 ${fmtZoom(z.value)} 倍，" + if (z.physical) "實體${z.label}" else "數位放大" },
         contentAlignment = Alignment.Center,
       ) {
         Text(label, color = if (on) Color(0xFFFFD54A) else C.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        if (z.physical) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(3.dp).clip(CircleShape).background(C.Text))
       }
     }
+    Text(c.lensLabel, color = C.Muted, fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
   }
 }
 
@@ -367,7 +386,7 @@ private fun Modifier.swipe(vertical: Boolean, towardsPositive: Boolean, onSwipe:
 
 /** 橫式用：一條細長半透明膠囊，按鈕沒有各自的底色 */
 @Composable
-private fun SlimToolbar(c: StreamController, onSettings: () -> Unit, onEffects: (EffectsTab) -> Unit, modifier: Modifier) {
+private fun SlimToolbar(c: StreamController, onSettings: () -> Unit, onEffects: (EffectsTab) -> Unit, onMic: () -> Unit, modifier: Modifier) {
   Column(
     modifier.width(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x520E0F12)).padding(vertical = 3.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -381,22 +400,23 @@ private fun SlimToolbar(c: StreamController, onSettings: () -> Unit, onEffects: 
       if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
       if (c.micMuted) "已靜音，點一下開啟麥克風" else "麥克風",
       tint = if (c.micMuted) C.Red else C.Text,
+      onLongClick = onMic,
       onClick = c::toggleMic,
     )
   }
 }
 
 @Composable
-private fun SlimButton(icon: Int, desc: String, tint: Color = C.Text, onClick: () -> Unit) {
+private fun SlimButton(icon: Int, desc: String, tint: Color = C.Text, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
   Box(
-    Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+    Modifier.size(40.dp).clip(CircleShape).combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
       .semantics { contentDescription = desc },
     contentAlignment = Alignment.Center,
   ) { Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(19.dp)) }
 }
 
 @Composable
-private fun SideTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labels: Boolean = true) {
+private fun SideTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labels: Boolean = true, onMic: () -> Unit = {}) {
   LabeledIcon(R.drawable.ic_sparkle, "美顏", { onEffects(EffectsTab.BEAUTY) }, showLabel = labels)
   LabeledIcon(R.drawable.ic_text, "文字", { onEffects(EffectsTab.TEXT) }, showLabel = labels)
   LabeledIcon(R.drawable.ic_layers, "圖層", { onEffects(EffectsTab.LAYERS) }, showLabel = labels)
@@ -406,6 +426,7 @@ private fun SideTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labe
     c::toggleMic,
     bg = if (c.micMuted) C.Red else C.Glass,
     showLabel = labels,
+    onLongClick = onMic,
   )
 }
 
@@ -492,7 +513,16 @@ private fun SquareButton(icon: Int, desc: String, onClick: () -> Unit, size: Int
 }
 
 @Composable
-private fun RecBadge(seconds: Long, modifier: Modifier) {
+private fun RecBadge(c: StreamController, modifier: Modifier) {
+  val seconds = c.recSeconds
+  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    RecPill(seconds, Modifier)
+    AudioMeter(c)
+  }
+}
+
+@Composable
+private fun RecPill(seconds: Long, modifier: Modifier) {
   Row(
     modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(horizontal = 12.dp),
     verticalAlignment = Alignment.CenterVertically,

@@ -60,7 +60,7 @@ import kotlinx.coroutines.withContext
 private enum class ChatDialog { NONE, YOUTUBE, FACEBOOK }
 
 @Composable
-fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> Unit) {
+fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> Unit, onMic: () -> Unit = {}) {
   var editing by remember { mutableStateOf<Destination?>(null) }
   var chatDialog by remember { mutableStateOf(ChatDialog.NONE) }
   val busy = c.isBusy
@@ -127,6 +127,21 @@ fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> U
         "留言只顯示在你的手機上，不會出現在直播畫面裡。",
         color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, start = 2.dp),
       )
+
+      VSpace(22.dp)
+      SectionLabel("收音")
+      Card {
+        Row(
+          Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onMic),
+          verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text("麥克風", color = C.Text, fontSize = 15.sp)
+          Text((c.mics.current?.name ?: "手機麥克風") + (if (c.mics.pref == com.meikou.live.MicRules.AUTO) "（自動）" else "") + "  ›",
+            color = C.Muted, fontSize = 14.sp)
+        }
+      }
+      Text("支援 USB-C 無線麥克風接收器（DJI、RØDE、Hollyland、Insta360 等）、有線麥克風和藍牙。插上就自動切換；也可以長按麥克風按鈕快速選擇。",
+        color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, start = 2.dp))
 
       VSpace(22.dp)
       SectionLabel(if (busy) "畫質（直播或錄影中無法修改）" else "畫質")

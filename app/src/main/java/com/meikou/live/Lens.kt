@@ -1,0 +1,86 @@
+package com.meikou.live
+
+import android.content.Context
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.os.Build
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.round
+
+/**
+ * 一個變焦按鈕。
+ * physical＝這個倍率剛好是一顆實體鏡頭（超廣角／主鏡頭／長焦）；否則是數位放大（裁切）。
+ * cameraId 不是 null 時，要切換到另一個相機 ID 才用得到這顆鏡頭（有些手機把鏡頭分開列）。
+ */
+data class ZoomStop(val value: Float, val physical: Boolean, val label: String, val cameraId: String? = null)
+
+/** 一顆後鏡頭：ratio 是等效倍率（主鏡頭＝1） */
+data class LensInfo(val ratio: Float, val cameraId: String?)
+
+object Lens {
+  /** 鏡頭種類的名字 */
+  fun kindOf(ratio: Float) = when {
+    ratio < 0.85f -> "超廣角"
+    ratio <= 1.3f -> "主鏡頭"
+    else -> "長焦"
+  }
+
+  private fun r1(v: Float) = round(v * 10f) / 10f
+  private fun near(a: Float, b: Float) = abs(a / b - 1f) < 0.12f
+
+  /**
+   * 組出變焦按鈕（純函式，方便測試）。
+   * zMin／zMax：目前相機可用的變焦範圍（Android 11 以上，多鏡頭手機 zMin 會小於 1）。
+   * physical：同一個相機裡的實體鏡頭倍率；separate：分開列的其他後鏡頭（要換相機 ID）。
+   */
+  fun stops(zMin: Float, zMax: Float, physical: List<Float>, separate: List<LensInfo>): List<ZoomStop> {
+    val out = ArrayList<ZoomStop>()
+    // 超廣角
+    if (zMin < 0.95f) {
+      out += ZoomStop(r1(zMin), true, "超廣角")
+    } else {
+      separate.filter { it.ratio < 0.85f }.minByOrNull { it.ratio }?.let { out += ZoomStop(r1(it.ratio), true, "超廣角", it.cameraId) }
+    }
+    out += ZoomStop(1f, true, "主鏡頭")
+    // 長焦：同一個相機裡的，或分開列的
+    val teles = physical.filter { it > 1.3f && it <= zMax + 0.05f }.map { ZoomStop(r1(it), true, "長焦") } +
+      separate.filter { it.ratio > 1.3f && physical.none { p -> near(p, it.ratio) } }.map { ZoomStop(r1(it.ratio), true, "長焦", it.cameraId) }
+    teles.distinctBy { it.value }.sortedBy { it.value }.take(2).forEach { out += it }
+    // 數位：沒有 2 倍左右的實體鏡頭時給一個 2x；放大上限夠的話再給 5x 或 10x
+    if (out.none { it.value in 1.6f..2.4f } && zMax >= 2f) out += ZoomStop(2f, false, "數位")
+    val maxStop = out.maxOf { it.value }
+    listOf(10f, 5f).firstOrNull { it <= zMax + 0.01f && it > maxStop * 1.8f }?.let { out += ZoomStop(it, false, "數位") }
+    return out.sortedBy { it.value }
+  }
+
+  /** 目前倍率是不是剛好在實體鏡頭上 */
+  fun isPhysical(zoom: Float, stops: List<ZoomStop>) = stops.any { it.physical && near(it.value, zoom) }
+
+  /** 等效焦距係數：焦距 ÷ 感光元件對角線，越大越「長焦」 */
+  private fun factor(ch: CameraCharacteristics): Float? {
+    val f = ch.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull() ?: return null
+    val s = ch.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE) ?: return null
+    val d = hypot(s.width, s.height)
+    return if (d > 0f) f / d else null
+  }
+
+  /** 讀出後鏡頭的實體鏡頭：mainId 是 APP 打開的後鏡頭 */
+  fun probe(context: Context, mainId: String): Pair<List<Float>, List<LensInfo>> = runCatching {
+    val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+    val main = cm.getCameraCharacteristics(mainId)
+    val mainF = factor(main) ?: return emptyList<Float>() to emptyList()
+    val physIds = if (Build.VERSION.SDK_INT >= 28) main.physicalCameraIds.toList() else emptyList()
+    val phys = physIds.mapNotNull { id -> runCatching { factor(cm.getCameraCharacteristics(id))?.div(mainF) }.getOrNull() }
+      .filter { abs(it - 1f) > 0.15f }
+    val separate = cm.cameraIdList.filter { it != mainId && it !in physIds }.mapNotNull { id ->
+      runCatching {
+        val ch = cm.getCameraCharacteristics(id)
+        if (ch.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) return@runCatching null
+        val r = factor(ch)?.div(mainF) ?: return@runCatching null
+        if (abs(r - 1f) < 0.15f) null else LensInfo(r, id)
+      }.getOrNull()
+    }
+    phys to separate
+  }.getOrDefault(emptyList<Float>() to emptyList())
+}

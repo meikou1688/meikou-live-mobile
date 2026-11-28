@@ -88,13 +88,15 @@ fun EffectsSheet(
   onTab: (EffectsTab) -> Unit,
   onClose: () -> Unit,
   onEditLayer: (String) -> Unit,
+  startStickers: Boolean = false,
 ) {
-  // 文字分頁正在編輯的姓名標（null＝新增）
-  var editingText by remember { mutableStateOf<String?>(null) }
+  // 美顏按鈕只看到「美顏、濾鏡」；圖層、文字按鈕只看到「圖層、文字」
+  val group = if (tab == EffectsTab.BEAUTY || tab == EffectsTab.FILTER) listOf(EffectsTab.BEAUTY, EffectsTab.FILTER)
+              else listOf(EffectsTab.LAYERS, EffectsTab.TEXT)
   SheetFrame(landscape, onClose) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        EffectsTab.entries.forEach { t ->
+        group.forEach { t ->
           val on = t == tab
           Column(
             Modifier.height(44.dp).clickable(role = Role.Tab) { onTab(t) },
@@ -113,8 +115,8 @@ fun EffectsSheet(
     when (tab) {
       EffectsTab.BEAUTY -> BeautyTab(c)
       EffectsTab.FILTER -> FilterTab(c)
-      EffectsTab.TEXT -> TextTab(c, editingText, onEditing = { editingText = it }, onEditLayer)
-      EffectsTab.LAYERS -> LayersTab(c, onEditLayer, onEditText = { editingText = it; onTab(EffectsTab.TEXT) })
+      EffectsTab.TEXT -> TextTab(c, c.editTextId, onEditing = { c.editTextId = it }, onEditLayer)
+      EffectsTab.LAYERS -> LayersTab(c, onEditLayer, onEditText = { c.editTextId = it; onTab(EffectsTab.TEXT) }, startStickers)
     }
   }
 }
@@ -306,8 +308,8 @@ private fun ColorRow(label: String, selected: Int?, default: Int, onPick: (Int?)
 // ---------------- 圖層 ----------------
 
 @Composable
-private fun LayersTab(c: StreamController, onEditLayer: (String) -> Unit, onEditText: (String?) -> Unit) {
-  var picking by remember { mutableStateOf(false) }
+private fun LayersTab(c: StreamController, onEditLayer: (String) -> Unit, onEditText: (String?) -> Unit, startStickers: Boolean) {
+  var picking by remember(startStickers) { mutableStateOf(startStickers) }
   var undo by remember { mutableStateOf<Pair<Layer, Int>?>(null) }
   var expanded by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(undo) { if (undo != null) { delay(5000); undo = null } }

@@ -1,0 +1,276 @@
+package com.meikou.live.ui
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.meikou.live.Layer
+import com.meikou.live.LayerKind
+import com.meikou.live.MicKind
+import com.meikou.live.MicRules
+import com.meikou.live.Pcm
+import com.meikou.live.R
+import com.meikou.live.StreamController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+
+// ---------------- 音量標 ----------------
+
+/**
+ * 兩條很細的左右聲道音量標：讓人一眼知道「有在收音」。
+ * 只在直播、錄影時有數值（那時麥克風才開著）；靜音時變灰。
+ */
+@Composable
+fun AudioMeter(c: StreamController, modifier: Modifier = Modifier) {
+  var l by remember { mutableFloatStateOf(0f) }
+  var r by remember { mutableFloatStateOf(0f) }
+  LaunchedEffect(Unit) {
+    while (true) {
+      withFrameMillis { }
+      val lv = c.levels
+      val fresh = SystemClock.elapsedRealtime() - lv.at < 400
+      val nl = if (fresh) Pcm.meter(lv.left) else 0f
+      val nr = if (fresh) Pcm.meter(lv.right) else 0f
+      // 上升立刻、下降慢慢掉，比較好讀
+      l = max(nl, l * 0.88f)
+      r = max(nr, r * 0.88f)
+    }
+  }
+  val muted = c.micMuted
+  Row(
+    modifier.height(22.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x66000000)).padding(horizontal = 3.dp, vertical = 3.dp)
+      .semantics { contentDescription = if (muted) "麥克風已靜音" else "收音音量" },
+    horizontalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    MeterBar(l, muted)
+    MeterBar(r, muted)
+  }
+}
+
+@Composable
+private fun MeterBar(v: Float, muted: Boolean) {
+  val col = when {
+    muted -> Color(0xFF6B7078)
+    v > 0.93f -> C.Red
+    v > 0.78f -> Color(0xFFF2C14E)
+    else -> C.Green
+  }
+  Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(1.5.dp)).background(Color(0x33FFFFFF)),
+    contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxWidth().fillMaxHeight(if (muted) 0.08f else v.coerceIn(0.04f, 1f)).background(col))
+  }
+}
+
+// ---------------- 圖層快捷列 ----------------
+
+/**
+ * 畫面上的圖層快捷列：點一下＝顯示／隱藏，長按＝調整位置、編輯、刪除；＋＝快速新增。
+ * 直播中不用打開設定就能換圖層。
+ */
+@Composable
+fun LayerStrip(
+  c: StreamController,
+  onEditLayer: (String) -> Unit,
+  onOpenLayers: (tab: EffectsTab, stickers: Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var addMenu by remember { mutableStateOf(false) }
+  val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) c.addImageFromUri(uri) }
+  val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) c.addMedia(uri, video = true) }
+  val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) c.addMedia(uri, video = false) }
+
+  if (!c.stripOpen) {
+    // 收起：只留一個小按鈕
+    Box(
+      modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(C.Glass)
+        .clickable { c.stripOpen = true }.semantics { contentDescription = "打開圖層快捷列" },
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(painterResource(R.drawable.ic_layers), null, tint = C.Text, modifier = Modifier.size(18.dp))
+      val n = c.layers.count { it.visible }
+      if (n > 0) Text("$n", color = C.Bg, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(14.dp).clip(CircleShape).background(C.Green),
+        textAlign = TextAlign.Center)
+    }
+    return
+  }
+
+  Row(
+    modifier.clip(RoundedCornerShape(14.dp)).background(C.Glass).horizontalScroll(rememberScrollState()).padding(5.dp),
+    horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Top,
+  ) {
+    // 收起
+    StripButton(R.drawable.ic_chevron_down, "收起") { c.stripOpen = false }
+    // 全部隱藏
+    if (c.layers.any { it.visible }) StripButton(R.drawable.ic_hide_all, "清畫面") { c.hideAllLayers() }
+    c.layers.reversed().forEach { l -> StripChip(c, l, onEditLayer, onOpenLayers) }
+    // 新增
+    Box {
+      StripButton(R.drawable.ic_plus, "新增") { addMenu = true }
+      DropdownMenu(addMenu, { addMenu = false }, containerColor = C.Surface) {
+        MenuItem("相簿圖片") { addMenu = false; imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        MenuItem("內建貼圖、國旗、煙火") { addMenu = false; onOpenLayers(EffectsTab.LAYERS, true) }
+        MenuItem("姓名標") { addMenu = false; onOpenLayers(EffectsTab.TEXT, false) }
+        MenuItem("影片") { addMenu = false; videoPicker.launch(arrayOf("video/*")) }
+        MenuItem("音樂") { addMenu = false; musicPicker.launch(arrayOf("audio/*")) }
+        MenuItem("Logo") { addMenu = false; c.addLogo() }
+        MenuItem("管理全部圖層…") { addMenu = false; onOpenLayers(EffectsTab.LAYERS, false) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun MenuItem(text: String, onClick: () -> Unit) {
+  DropdownMenuItem(text = { Text(text, color = C.Text, fontSize = 14.sp) }, onClick = onClick)
+}
+
+@Composable
+private fun StripButton(icon: Int, label: String, onClick: () -> Unit) {
+  Column(
+    Modifier.width(44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x22FFFFFF)), contentAlignment = Alignment.Center) {
+      Icon(painterResource(icon), null, tint = C.Text, modifier = Modifier.size(18.dp))
+    }
+    Text(label, color = C.Muted, fontSize = 9.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+  }
+}
+
+
+@Composable
+private fun StripChip(c: StreamController, l: Layer, onEditLayer: (String) -> Unit, onOpenLayers: (EffectsTab, Boolean) -> Unit) {
+  var menu by remember { mutableStateOf(false) }
+  val bmp by produceState<Bitmap?>(null, l.id, l.source, l.text) { value = withContext(Dispatchers.IO) { c.thumbnail(l) } }
+  Box {
+    Column(
+      Modifier.width(52.dp).clip(RoundedCornerShape(10.dp))
+        .combinedClickable(onClick = { c.setLayerVisible(l.id, !l.visible) }, onLongClick = { menu = true })
+        .semantics { contentDescription = l.name + if (l.visible) "，顯示中，點一下隱藏" else "，已隱藏，點一下顯示" },
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Box(
+        Modifier.size(52.dp, 40.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2E35))
+          .border(if (l.visible) 2.dp else 0.dp, if (l.visible) C.Green else Color.Transparent, RoundedCornerShape(10.dp))
+          .alpha(if (l.visible) 1f else 0.45f),
+        contentAlignment = Alignment.Center,
+      ) {
+        val b = bmp
+        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit)
+        else Icon(painterResource(if (l.kind == LayerKind.MUSIC) R.drawable.ic_music else R.drawable.ic_image), null,
+          tint = C.Text, modifier = Modifier.size(18.dp))
+        if (l.kind.media && l.visible) {
+          Box(Modifier.align(Alignment.BottomEnd).padding(3.dp).size(8.dp).clip(CircleShape).background(C.Red))
+        }
+      }
+      Text(l.name, color = if (l.visible) C.Text else C.Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 2.dp).widthIn(max = 52.dp))
+    }
+    DropdownMenu(menu, { menu = false }, containerColor = C.Surface) {
+      MenuItem(if (l.visible) "隱藏" else "顯示") { menu = false; c.setLayerVisible(l.id, !l.visible) }
+      if (l.kind.visual) MenuItem("調整位置、大小") { menu = false; onEditLayer(l.id) }
+      if (l.kind == LayerKind.TEXT) MenuItem("編輯文字") { menu = false; c.editTextId = l.id; onOpenLayers(EffectsTab.TEXT, false) }
+      MenuItem("往上一層") { menu = false; c.moveLayer(l.id, up = true) }
+      MenuItem("往下一層") { menu = false; c.moveLayer(l.id, up = false) }
+      DropdownMenuItem(text = { Text("刪除", color = C.Red, fontSize = 14.sp) }, onClick = { menu = false; c.removeLayer(l.id); c.message = "已刪除「${l.name}」" })
+    }
+  }
+}
+
+// ---------------- 收音來源 ----------------
+
+@Composable
+fun MicSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit) {
+  val m = c.mics
+  SheetFrame(landscape, onClose) {
+    SheetHeader("收音來源", onClose)
+    MicOption("自動（有外接麥克風就用外接）", "目前：" + (m.current?.name ?: "手機麥克風"), m.pref == MicRules.AUTO) { m.choose(MicRules.AUTO) }
+    m.devices.forEach { d ->
+      val tag = when (d.kind) {
+        MicKind.USB -> "USB-C 接收器／麥克風"
+        MicKind.WIRED -> "3.5mm／有線"
+        MicKind.BLUETOOTH -> "藍牙（通話音質，較差）"
+        MicKind.BUILTIN -> "手機內建"
+      }
+      MicOption(d.name, tag, m.pref == d.key) { m.choose(d.key) }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Text("目前音量", color = C.Muted, fontSize = 13.sp)
+      AudioMeter(c)
+      Text(if (c.isBusy) "" else "（直播或錄影時才會動）", color = C.Muted, fontSize = 12.sp)
+    }
+    Text(
+      "DJI Mic、RØDE Wireless GO／ME、Hollyland Lark、Insta360 Mic Air 等無線麥克風，把 USB-C 接收器插上手機就會自動切換過去，" +
+        "拔掉時自動換回手機麥克風，直播中也可以。iPhone 用的 Lightning 接收器不能用；有些接收器要在它的設定裡切到「手機／USB」模式。",
+      color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp,
+    )
+  }
+}
+
+@Composable
+private fun MicOption(title: String, desc: String, selected: Boolean, onClick: () -> Unit) {
+  Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (selected) C.Surface2 else Color.Transparent)
+      .border(if (selected) 2.dp else 1.dp, if (selected) C.Red else C.Border, RoundedCornerShape(14.dp))
+      .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(Modifier.weight(1f)) {
+      Text(title, color = C.Text, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+      Text(desc, color = C.Muted, fontSize = 12.sp)
+    }
+    if (selected) Icon(painterResource(R.drawable.ic_check), null, tint = C.Red, modifier = Modifier.size(20.dp))
+  }
+}

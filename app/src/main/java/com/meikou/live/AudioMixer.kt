@@ -23,21 +23,54 @@ class AudioMixer : CustomAudioEffect() {
   fun remove(t: PcmTrack) { tracks.remove(t); t.release() }
   fun clear() { tracks.forEach { it.release() }; tracks.clear() }
 
+  /** 最近一段送出去的聲音大小（左、右峰值 0–1）和時間，給音量標用 */
+  val levels = Levels()
+
   override fun process(pcmBuffer: ByteArray): ByteArray {
     if (micMuted) pcmBuffer.fill(0)
-    if (tracks.isEmpty()) return pcmBuffer
-    val samples = pcmBuffer.size / 2
-    val scratch = ShortArray(samples)
-    for (t in tracks) {
-      val n = t.read(scratch, samples)
-      if (n > 0) Pcm.mixInto(pcmBuffer, scratch, n, t.volume)
+    if (tracks.isNotEmpty()) {
+      val samples = pcmBuffer.size / 2
+      val scratch = ShortArray(samples)
+      for (t in tracks) {
+        val n = t.read(scratch, samples)
+        if (n > 0) Pcm.mixInto(pcmBuffer, scratch, n, t.volume)
+      }
     }
+    val (l, r) = Pcm.peaks(pcmBuffer, stereo = true)
+    levels.left = l; levels.right = r; levels.at = android.os.SystemClock.elapsedRealtime()
     return pcmBuffer
   }
 }
 
+class Levels {
+  @Volatile var left = 0f
+  @Volatile var right = 0f
+  @Volatile var at = 0L
+}
+
 /** 16-bit PCM 小工具（純函式，方便測試） */
 object Pcm {
+  /** 左右聲道峰值（0–1） */
+  fun peaks(buf: ByteArray, stereo: Boolean): Pair<Float, Float> {
+    var l = 0; var r = 0
+    val n = buf.size / 2
+    var i = 0
+    while (i < n) {
+      val v = kotlin.math.abs(((buf[2 * i + 1].toInt()) shl 8) or (buf[2 * i].toInt() and 0xFF))
+      if (!stereo || i % 2 == 0) { if (v > l) l = v } else { if (v > r) r = v }
+      i++
+    }
+    if (!stereo) r = l
+    return l / 32768f to r / 32768f
+  }
+
+  /** 峰值換成音量標長度：-60 dB 以下是 0，0 dB 是 1 */
+  fun meter(peak: Float): Float {
+    if (peak <= 0.001f) return 0f
+    val db = 20f * kotlin.math.log10(peak)
+    return ((db + 60f) / 60f).coerceIn(0f, 1f)
+  }
+
   /** 把 src 的前 n 個樣本乘上音量加進 dst（16-bit little endian），超過範圍就截斷 */
   fun mixInto(dst: ByteArray, src: ShortArray, n: Int, volume: Float) {
     val count = minOf(n, dst.size / 2)
