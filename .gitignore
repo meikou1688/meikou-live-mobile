@@ -1,0 +1,15 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 簽章金鑰絕對不要上傳到公開的 repo
+keystore/
+*.jks
+*.keystore

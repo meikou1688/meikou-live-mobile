@@ -1,0 +1,175 @@
+package com.meikou.live.ui
+
+import android.annotation.SuppressLint
+import android.content.res.Configuration
+import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.meikou.live.LinkState
+import com.meikou.live.StreamController
+import com.meikou.live.Target
+import kotlinx.coroutines.delay
+
+enum class Mode(val label: String) { REC("錄影"), LIVE("直播"), CAM("導播機") }
+enum class Sheet { NONE, EFFECTS, DESTINATIONS, CAMERA }
+enum class EffectsTab(val label: String) { BEAUTY("美顏"), FILTER("濾鏡"), TEXT("文字"), IMAGE("圖片") }
+
+@Composable
+fun MeikouApp(
+  c: StreamController,
+  onOpenGallery: () -> Unit,
+  onDim: (Boolean) -> Unit,
+) {
+  var mode by rememberSaveable { mutableStateOf(Mode.LIVE) }
+  var sheet by remember { mutableStateOf(Sheet.NONE) }
+  var tab by remember { mutableStateOf(EffectsTab.BEAUTY) }
+  var confirmEnd by remember { mutableStateOf(false) }
+  var dimmed by remember { mutableStateOf(false) }
+  val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+  val streaming = c.link != LinkState.IDLE
+
+  LaunchedEffect(dimmed) { onDim(dimmed) }
+  LaunchedEffect(streaming) { if (!streaming) dimmed = false }
+
+  BackHandler(enabled = sheet != Sheet.NONE) { sheet = Sheet.NONE }
+  BackHandler(enabled = sheet == Sheet.NONE && streaming) { confirmEnd = true }
+
+  val openEffects: (EffectsTab) -> Unit = { tab = it; sheet = Sheet.EFFECTS }
+
+  Box(Modifier.fillMaxSize().background(Color.Black)) {
+    CameraPreview(c, Modifier.fillMaxSize())
+
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+      when {
+        streaming && c.target == Target.CAMERA -> CameraLiveOverlay(
+          c, landscape,
+          onSettings = { sheet = Sheet.CAMERA },
+          onDim = { dimmed = true },
+        )
+        streaming -> LiveOverlay(c, landscape, onEffects = { openEffects(EffectsTab.BEAUTY) }, onEnd = { confirmEnd = true })
+        else -> StudioOverlay(
+          c, mode, landscape,
+          onMode = { mode = it },
+          onEffects = openEffects,
+          onSettings = { sheet = Sheet.DESTINATIONS },
+          onCamera = { sheet = Sheet.CAMERA },
+          onGallery = onOpenGallery,
+        )
+      }
+    }
+
+    when (sheet) {
+      Sheet.EFFECTS -> EffectsSheet(c, landscape, tab, onTab = { tab = it }, onClose = { sheet = Sheet.NONE })
+      Sheet.DESTINATIONS -> DestinationsScreen(c, landscape, onClose = { sheet = Sheet.NONE })
+      Sheet.CAMERA -> CameraLinkSheet(c, landscape, onClose = { sheet = Sheet.NONE }, onEnd = { confirmEnd = true })
+      Sheet.NONE -> Unit
+    }
+
+    // 省電暗螢幕：蓋一層黑色，點一下恢復
+    if (dimmed) {
+      Box(
+        Modifier.fillMaxSize().background(Color(0xF2000000))
+          .clickable(remember { MutableInteractionSource() }, null) { dimmed = false },
+        contentAlignment = Alignment.Center,
+      ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text("${c.targetLabel} 傳送中", color = Color(0xFF6B7078), fontSize = 14.sp)
+          Text("點一下恢復亮度", color = Color(0xFF4A4E56), fontSize = 12.sp)
+        }
+      }
+    }
+
+    MessageToast(c)
+
+    if (confirmEnd) {
+      val isCam = c.target == Target.CAMERA
+      AlertDialog(
+        onDismissRequest = { confirmEnd = false },
+        containerColor = C.Surface,
+        title = { Text(if (isCam) "要中斷導播機連線嗎？" else "要結束直播嗎？", color = C.Text) },
+        text = { Text(if (isCam) "導播機會收不到這支手機的畫面。" else "觀眾會看到直播結束。", color = C.Muted) },
+        confirmButton = {
+          TextButton(onClick = { confirmEnd = false; sheet = Sheet.NONE; c.stopStream() }) {
+            Text(if (isCam) "中斷" else "結束直播", color = C.Red, fontWeight = FontWeight.Bold)
+          }
+        },
+        dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text("取消", color = C.Text) } },
+      )
+    }
+  }
+}
+
+@SuppressLint("ClickableViewAccessibility")
+@Composable
+private fun CameraPreview(c: StreamController, modifier: Modifier) {
+  AndroidView(
+    modifier = modifier,
+    factory = { ctx ->
+      SurfaceView(ctx).apply {
+        holder.addCallback(object : SurfaceHolder.Callback {
+          override fun surfaceCreated(holder: SurfaceHolder) = c.attachPreview(this@apply)
+          override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
+            c.previewResized(width, height)
+          override fun surfaceDestroyed(holder: SurfaceHolder) = c.detachPreview()
+        })
+        setOnTouchListener { v, e ->
+          if (e.action == MotionEvent.ACTION_UP) c.tapToFocus(v, e)
+          true
+        }
+      }
+    },
+  )
+}
+
+@Composable
+private fun MessageToast(c: StreamController) {
+  val msg = c.message
+  LaunchedEffect(msg) {
+    if (msg != null) { delay(3200); if (c.message == msg) c.message = null }
+  }
+  Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 64.dp, start = 24.dp, end = 24.dp)) {
+    AnimatedVisibility(msg != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+      Text(
+        msg ?: "", color = C.Text, fontSize = 14.sp, textAlign = TextAlign.Center,
+        modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xEE1F2227))
+          .padding(horizontal = 16.dp, vertical = 10.dp),
+      )
+    }
+  }
+}
