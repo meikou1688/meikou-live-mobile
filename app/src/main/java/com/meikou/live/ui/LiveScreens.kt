@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -111,7 +112,9 @@ fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: () -> Unit, 
       }
     }
   } else {
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+      // 右側五個按鈕：放不下文字時只顯示圖示
+      val labels = maxHeight >= labeledColumnHeight(5, 6.dp, extra = 24.dp)
       Box(Modifier.padding(16.dp)) { header() }
       if (showChat) {
         ChatPanel(c, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp).widthIn(max = 340.dp))
@@ -123,8 +126,8 @@ fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: () -> Unit, 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceEvenly,
       ) {
-        LiveTools(c, onEffects)
-        LabeledIcon(R.drawable.ic_stop, "結束", onEnd, bg = C.Red, tint = Color.White)
+        LiveTools(c, onEffects, labels)
+        LabeledIcon(R.drawable.ic_stop, "結束", onEnd, bg = C.Red, tint = Color.White, showLabel = labels)
       }
     }
   }
@@ -183,15 +186,15 @@ private fun ChatBubble(m: ChatMessage) {
 }
 
 @Composable
-private fun LiveTools(c: StreamController, onEffects: () -> Unit) {
+private fun LiveTools(c: StreamController, onEffects: () -> Unit, labels: Boolean = true) {
   LabeledIcon(
     if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
     if (c.micMuted) "已靜音" else "麥克風", c::toggleMic,
-    bg = if (c.micMuted) C.Red else C.Surface2,
+    bg = if (c.micMuted) C.Red else C.Surface2, showLabel = labels,
   )
-  LabeledIcon(R.drawable.ic_flip, "翻轉", c::switchCamera, bg = C.Surface2)
-  LabeledIcon(R.drawable.ic_sparkle, "美顏", onEffects, bg = C.Surface2)
-  LabeledIcon(R.drawable.ic_layers, "疊加", onEffects, bg = C.Surface2)
+  LabeledIcon(R.drawable.ic_flip, "翻轉", c::switchCamera, bg = C.Surface2, showLabel = labels)
+  LabeledIcon(R.drawable.ic_sparkle, "美顏", onEffects, bg = C.Surface2, showLabel = labels)
+  LabeledIcon(R.drawable.ic_layers, "疊加", onEffects, bg = C.Surface2, showLabel = labels)
 }
 
 @Composable

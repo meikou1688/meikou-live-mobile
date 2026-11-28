@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -103,7 +104,9 @@ fun StudioOverlay(
   val modeLocked = c.isRecording // 錄影中不能切模式
 
   if (!landscape) {
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+      // 右側工具在上方列與下方控制面板（約 300dp）之間
+      val labels = maxHeight >= labeledColumnHeight(4, 14.dp, extra = 76.dp + 300.dp)
       // 上方列
       Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -121,7 +124,7 @@ fun StudioOverlay(
         Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-      ) { SideTools(c, onEffects) }
+      ) { SideTools(c, onEffects, labels) }
 
       // 下方控制面板
       Column(
@@ -148,15 +151,8 @@ fun StudioOverlay(
     }
   } else {
     Box(Modifier.fillMaxSize()) {
-      // 左側：設定 + 工具
-      Column(
-        Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        GlassIcon(R.drawable.ic_tune, "設定", onSettings)
-        SideTools(c, onEffects)
-      }
+      // 左側：細長半透明工具列（只有圖示），不擋畫面
+      SlimToolbar(c, onSettings, onEffects, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 12.dp))
       // 中間上方：平台 + 翻轉
       Row(
         Modifier.align(Alignment.TopCenter).padding(top = 12.dp, end = 120.dp),
@@ -169,7 +165,7 @@ fun StudioOverlay(
       if (c.isRecording) RecBadge(c.recSeconds, Modifier.align(Alignment.TopCenter).padding(top = 64.dp, end = 120.dp))
       // 左下狀態
       Row(
-        Modifier.align(Alignment.BottomStart).padding(start = 76.dp, bottom = 14.dp)
+        Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 14.dp)
           .clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(horizontal = 12.dp, vertical = 7.dp),
       ) { StatusLine(info) }
 
@@ -195,16 +191,47 @@ fun StudioOverlay(
   }
 }
 
+/** 橫式用：一條細長半透明膠囊，按鈕沒有各自的底色 */
 @Composable
-private fun SideTools(c: StreamController, onEffects: (EffectsTab) -> Unit) {
-  LabeledIcon(R.drawable.ic_sparkle, "美顏", { onEffects(EffectsTab.BEAUTY) })
-  LabeledIcon(R.drawable.ic_text, "文字", { onEffects(EffectsTab.TEXT) })
-  LabeledIcon(R.drawable.ic_image, "圖片", { onEffects(EffectsTab.IMAGE) })
+private fun SlimToolbar(c: StreamController, onSettings: () -> Unit, onEffects: (EffectsTab) -> Unit, modifier: Modifier) {
+  Column(
+    modifier.width(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x520E0F12)).padding(vertical = 3.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    SlimButton(R.drawable.ic_tune, "設定", onClick = onSettings)
+    SlimButton(R.drawable.ic_sparkle, "美顏") { onEffects(EffectsTab.BEAUTY) }
+    SlimButton(R.drawable.ic_text, "文字") { onEffects(EffectsTab.TEXT) }
+    SlimButton(R.drawable.ic_image, "圖片") { onEffects(EffectsTab.IMAGE) }
+    SlimButton(
+      if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
+      if (c.micMuted) "已靜音，點一下開啟麥克風" else "麥克風",
+      tint = if (c.micMuted) C.Red else C.Text,
+      onClick = c::toggleMic,
+    )
+  }
+}
+
+@Composable
+private fun SlimButton(icon: Int, desc: String, tint: Color = C.Text, onClick: () -> Unit) {
+  Box(
+    Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+      .semantics { contentDescription = desc },
+    contentAlignment = Alignment.Center,
+  ) { Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(19.dp)) }
+}
+
+@Composable
+private fun SideTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labels: Boolean = true) {
+  LabeledIcon(R.drawable.ic_sparkle, "美顏", { onEffects(EffectsTab.BEAUTY) }, showLabel = labels)
+  LabeledIcon(R.drawable.ic_text, "文字", { onEffects(EffectsTab.TEXT) }, showLabel = labels)
+  LabeledIcon(R.drawable.ic_image, "圖片", { onEffects(EffectsTab.IMAGE) }, showLabel = labels)
   LabeledIcon(
     if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
     if (c.micMuted) "已靜音" else "麥克風",
     c::toggleMic,
     bg = if (c.micMuted) C.Red else C.Glass,
+    showLabel = labels,
   )
 }
 

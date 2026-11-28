@@ -103,6 +103,7 @@ fun LabeledIcon(
   bg: Color = C.Glass,
   tint: Color = C.Text,
   size: Dp = 44.dp,
+  showLabel: Boolean = true,
 ) {
   Column(
     Modifier.clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
@@ -112,8 +113,19 @@ fun LabeledIcon(
     Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
       Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
     }
-    Text(label, color = C.Text, fontSize = 11.sp)
+    if (showLabel) Text(label, color = C.Text, fontSize = 11.sp, maxLines = 1)
   }
+}
+
+/**
+ * 一欄 n 個「圖示＋文字」按鈕需要的高度。系統字體放大時文字會變高，
+ * 放不下就只顯示圖示（手機橫拿時通常只有 340–410dp 高）。
+ */
+@Composable
+fun labeledColumnHeight(n: Int, gap: Dp, extra: Dp = 0.dp): Dp {
+  val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+  val item = 44.dp + 3.dp + (16f * fontScale).dp
+  return item * n + gap * (n - 1) + extra
 }
 
 @Composable
