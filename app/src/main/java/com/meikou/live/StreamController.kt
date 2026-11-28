@@ -17,7 +17,19 @@ import androidx.compose.runtime.setValue
 import com.pedro.common.ConnectChecker
 import com.pedro.common.StreamingStatsReport
 import com.pedro.common.Throughput
+import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
+import android.net.Uri
+import android.view.Surface
+import com.pedro.encoder.input.gl.render.filters.BaseFilterRender
 import com.pedro.encoder.input.gl.render.filters.BeautyFilterRender
+import com.pedro.encoder.input.gl.render.filters.EarlyBirdFilterRender
+import com.pedro.encoder.input.gl.render.filters.Image70sFilterRender
+import com.pedro.encoder.input.gl.render.filters.LamoishFilterRender
+import com.pedro.encoder.input.gl.render.filters.SepiaFilterRender
+import com.pedro.encoder.input.gl.render.filters.`object`.BaseObjectFilterRender
+import com.pedro.encoder.input.gl.render.filters.`object`.GifObjectFilterRender
+import com.pedro.encoder.input.gl.render.filters.`object`.SurfaceFilterRender
 import com.pedro.encoder.input.gl.render.filters.BrightnessFilterRender
 import com.pedro.encoder.input.gl.render.filters.ContrastFilterRender
 import com.pedro.encoder.input.gl.render.filters.GreyScaleFilterRender
@@ -59,6 +71,14 @@ class StreamController(private val app: Context) {
   var destinations by mutableStateOf(store.loadDestinations()); private set
   var cameraLink by mutableStateOf(store.loadCameraLink()); private set
   var effects by mutableStateOf(Effects()); private set
+  private val layerStore = LayerStore(app)
+  /** 疊加圖層，第 0 個在最下面 */
+  // 影片、音樂每次打開 APP 都先隱藏，不會一開就自己播
+  var layers by mutableStateOf(layerStore.load().map { if (it.kind.media) it.copy(visible = false) else it }); private set
+  /** 相機變焦倍率與範圍（0.6 以下代表有超廣角） */
+  var zoom by mutableStateOf(1f); private set
+  var zoomMin by mutableStateOf(1f); private set
+  var zoomMax by mutableStateOf(1f); private set
   var chatConfig by mutableStateOf(store.loadChat()); private set
 
   var link by mutableStateOf(LinkState.IDLE); private set
@@ -129,8 +149,7 @@ class StreamController(private val app: Context) {
   private var liveStartAt = 0L
   private var recStartAt = 0L
   private var recFile: File? = null
-  private var customImage: Bitmap? = null
-  private var customImageUri: android.net.Uri? = null
+  private val mixer = AudioMixer()
   private val audioBitrate = 128_000
   private var bitrateAdapter = newAdapter()
 
@@ -151,6 +170,14 @@ class StreamController(private val app: Context) {
         message = "這支手機的相機不支援 60fps，已改用 30fps"
       }
     }
+    if (!ok && q.resolution == Resolution.UHD) {
+      q = q.copy(resolution = Resolution.FHD)
+      ok = tryPrepare(q)
+      if (ok) {
+        quality = q; store.saveQuality(q)
+        message = "這支手機不支援用 4K 直播，已改用 1080p"
+      }
+    }
     if (!ok && q.resolution == Resolution.FHD) {
       q = q.copy(resolution = Resolution.HD)
       ok = tryPrepare(q)
@@ -161,6 +188,7 @@ class StreamController(private val app: Context) {
     }
     prepared = ok
     if (!ok) message = "相機或麥克風初始化失敗"
+    (stream.audioSource as? MicrophoneSource)?.setAudioEffect(mixer)
     bitrateAdapter = newAdapter()
     applyEffects()
     return ok
@@ -179,6 +207,7 @@ class StreamController(private val app: Context) {
     surface = view
     if (!prepared) prepare()
     if (prepared && !stream.isOnPreview) stream.startPreview(view)
+    refreshZoomSoon()
   }
 
   fun previewResized(width: Int, height: Int) {
@@ -191,6 +220,7 @@ class StreamController(private val app: Context) {
   }
 
   fun release() {
+    stopAllMedia()
     stopStream()
     if (stream.isRecording) stream.stopRecord()
     stream.release()
@@ -233,6 +263,7 @@ class StreamController(private val app: Context) {
     prepared = false
     prepare()
     if (view != null && prepared) stream.startPreview(view)
+    refreshZoomSoon()
   }
 
   fun updateDestination(d: Destination) {
@@ -265,6 +296,8 @@ class StreamController(private val app: Context) {
     when {
       list.isEmpty() -> message = "請先到「直播平台」打開至少一個平台"
       missing != null -> message = "${missing.platform.label} 還沒填串流金鑰"
+      quality.resolution == Resolution.UHD && list.any { it.platform == Platform.FACEBOOK || it.platform == Platform.TWITCH } ->
+        message = "Facebook 和 Twitch 最高只收 1080p。用 4K 請只開 YouTube 或自訂伺服器，或把畫質改回 1080p"
       else -> {
         if (!beginSession(Target.PLATFORM, list.joinToString("、") { it.platform.label })) return
         list.forEach { startSlot(it.platform.name, it.platform.label, it.endpoint()) }
@@ -482,14 +515,39 @@ class StreamController(private val app: Context) {
       it.switchCamera()
       frontCamera = it.getCameraFacing() == CameraHelper.Facing.FRONT
       aeAfLocked = false
+      zoom = 1f
+      refreshZoomSoon()
     }
   }
 
+  /** 麥克風靜音：只關掉麥克風那一路，音樂和影片的聲音照樣送出去 */
   fun toggleMic() {
-    (stream.audioSource as? MicrophoneSource)?.let {
-      if (it.isMuted()) it.unMute() else it.mute()
-      micMuted = it.isMuted()
+    mixer.micMuted = !mixer.micMuted
+    micMuted = mixer.micMuted
+  }
+
+  // ---------- 變焦（鏡頭） ----------
+
+  /** 相機打開需要一點時間，稍後再讀變焦範圍 */
+  private fun refreshZoomSoon() {
+    main.postDelayed({ refreshZoom() }, 600)
+    main.postDelayed({ refreshZoom() }, 1500)
+  }
+
+  private fun refreshZoom() {
+    val cam = stream.videoSource as? Camera2Source ?: return
+    runCatching {
+      val r = cam.getZoomRange()
+      zoomMin = r.lower; zoomMax = r.upper
+      zoom = cam.getZoom()
     }
+  }
+
+  fun zoomTo(level: Float) {
+    val cam = stream.videoSource as? Camera2Source ?: return
+    val z = level.coerceIn(zoomMin, zoomMax)
+    runCatching { cam.setZoom(z) }
+    zoom = z
   }
 
   /** 點畫面對焦（鎖定時不動作） */
@@ -522,55 +580,427 @@ class StreamController(private val app: Context) {
   private fun applyEffects() {
     val gl = stream.getGlInterface()
     gl.clearFilters()
+    filters.clear()
     val e = effects
     if (e.smooth) gl.addFilter(BeautyFilterRender())
     if (e.whiten > 0.01f) gl.addFilter(BrightnessFilterRender().apply { setBrightness(1f + e.whiten * 0.35f) })
-    when (e.preset) {
-      FilterPreset.NONE -> Unit
-      FilterPreset.CLEAR -> {
-        gl.addFilter(SaturationFilterRender().apply { setSaturation(0.25f) })
-        gl.addFilter(ContrastFilterRender().apply { setContrast(1.08f) })
+    presetFilters(e.preset).forEach { gl.addFilter(it) }
+    layers.forEach { l ->
+      if (l.kind.visual && (l.visible || l.id in fadingOut)) runCatching { addLayerFilter(l) }
+    }
+  }
+
+  /** 濾鏡：RootEncoder 內建的 OpenGL 濾鏡 */
+  private fun presetFilters(p: FilterPreset): List<BaseFilterRender> = when (p) {
+    FilterPreset.NONE -> emptyList()
+    FilterPreset.CLEAR -> listOf(SaturationFilterRender().apply { setSaturation(0.25f) }, ContrastFilterRender().apply { setContrast(1.08f) })
+    FilterPreset.VIVID -> listOf(SaturationFilterRender().apply { setSaturation(0.5f) }, ContrastFilterRender().apply { setContrast(1.12f) })
+    FilterPreset.SOFT -> listOf(SaturationFilterRender().apply { setSaturation(-0.25f) }, ContrastFilterRender().apply { setContrast(0.9f) },
+      BrightnessFilterRender().apply { setBrightness(1.04f) })
+    FilterPreset.WARM -> listOf(TemperatureFilterRender().apply { setTemperature(0.72f) })
+    FilterPreset.COOL -> listOf(TemperatureFilterRender().apply { setTemperature(0.28f) })
+    FilterPreset.RETRO -> listOf(Image70sFilterRender())
+    FilterPreset.EARLY -> listOf(EarlyBirdFilterRender())
+    FilterPreset.LOMO -> listOf(LamoishFilterRender())
+    FilterPreset.SEPIA -> listOf(SepiaFilterRender())
+    FilterPreset.MONO -> listOf(GreyScaleFilterRender())
+  }
+
+  // ---------- 圖層 ----------
+
+  private val filters = HashMap<String, BaseObjectFilterRender>()
+  /** GIF 解碼很花時間，同一個圖層重複使用同一個濾鏡 */
+  private val gifFilters = HashMap<String, ReusableGifFilter>()
+  private val bitmaps = HashMap<String, Bitmap>()
+  private val textSizes = HashMap<String, Pair<Int, Int>>()
+  private val players = HashMap<String, MediaPlayer>()
+  private val playerStart = HashMap<String, Long>()
+  private val tracks = HashMap<String, PcmTrack>()
+  private val fadingIn = HashSet<String>()
+  private val fadingOut = HashSet<String>()
+  private val layerDir get() = File(app.filesDir, "layers").apply { mkdirs() }
+
+  fun layer(id: String) = layers.firstOrNull { it.id == id }
+
+  /** 輸出畫面上圖層的大小（像素）；姓名標要先畫出來才知道 */
+  fun layerSize(l: Layer): Pair<Int, Int> = when (l.kind) {
+    LayerKind.TEXT -> textSizes[l.id] ?: textBitmap(l)?.let { it.width to it.height } ?: (1 to 1)
+    else -> l.srcW to l.srcH
+  }
+
+  /** 目前輸出方向下的位置（沒調整過就是自動擺放） */
+  fun placementOf(l: Layer): Placement {
+    val (w, h) = layerSize(l)
+    return l.placement(quality.portrait) ?: Fit.auto(l.kind, w, h, quality.outWidth, quality.outHeight)
+  }
+
+  private fun textScale() = quality.resolution.long / 1920f
+
+  private fun textBitmap(l: Layer): Bitmap? {
+    val t = l.text ?: return null
+    val key = "${l.id}:${t.hashCode()}:${textScale()}"
+    bitmaps[key]?.let { return it }
+    val bmp = OverlayBitmaps.lowerThird(t, textScale()) ?: return null
+    bitmaps.keys.filter { it.startsWith(l.id + ":") }.forEach { bitmaps.remove(it) }
+    bitmaps[key] = bmp
+    // 位置以 1080p 為基準計算，記錄縮放前的大小
+    textSizes[l.id] = (bmp.width / textScale()).toInt() to (bmp.height / textScale()).toInt()
+    return bmp
+  }
+
+  private fun imageBitmap(l: Layer): Bitmap? {
+    val key = "${l.id}:img:${quality.resolution}"
+    bitmaps[key]?.let { return it }
+    val maxSide = if (quality.resolution == Resolution.UHD) 2560 else 1920
+    val bmp = when {
+      l.source.startsWith("asset:") -> OverlayBitmaps.fromAsset(app, l.source.removePrefix("asset:"))
+      l.source == "res:logo" -> OverlayBitmaps.logo(app)
+      else -> OverlayBitmaps.fromFile(app, Uri.fromFile(File(l.source)), maxSide)
+    } ?: return null
+    bitmaps.keys.filter { it.startsWith(l.id + ":img") }.forEach { bitmaps.remove(it) }
+    bitmaps[key] = bmp
+    return bmp
+  }
+
+  private fun addLayerFilter(l: Layer) {
+    val f: BaseObjectFilterRender = when {
+      l.kind == LayerKind.TEXT -> ImageObjectFilterRender().also { f -> textBitmap(l)?.let { f.setImage(it) } ?: return }
+      l.kind == LayerKind.VIDEO -> SurfaceFilterRender { st ->
+        players[l.id]?.let { p -> runCatching { p.setSurface(Surface(st)) } }
       }
-      FilterPreset.WARM -> gl.addFilter(TemperatureFilterRender().apply { setTemperature(0.72f) })
-      FilterPreset.COOL -> gl.addFilter(TemperatureFilterRender().apply { setTemperature(0.28f) })
-      FilterPreset.MONO -> gl.addFilter(GreyScaleFilterRender())
-    }
-    if (e.imageOn && e.imageUri != null) {
-      if (customImageUri != e.imageUri) {
-        customImage = OverlayBitmaps.fromUri(app, e.imageUri)
-        customImageUri = e.imageUri
+      l.gif -> gifFilters.getOrPut(l.id) {
+        ReusableGifFilter().also { f ->
+          val input = if (l.source.startsWith("asset:")) app.assets.open(l.source.removePrefix("asset:")) else File(l.source).inputStream()
+          input.use { f.setGif(it) }
+        }
       }
-      customImage?.let { addOverlay(it, if (quality.portrait) 34f else 22f, e.imageCorner) }
+      else -> ImageObjectFilterRender().also { f -> imageBitmap(l)?.let { f.setImage(it) } ?: return }
     }
-    if (e.logoOn) {
-      addOverlay(OverlayBitmaps.logo(app), if (quality.portrait) 16f else 9f, e.logoCorner)
+    stream.getGlInterface().addFilter(f)
+    place(f, l)
+    f.alpha = if (l.id in fadingIn) 0f else 1f
+    filters[l.id] = f
+  }
+
+  private fun place(f: BaseObjectFilterRender, l: Layer) {
+    val (sw, sh) = layerSize(l)
+    val p = placementOf(l)
+    val h = Fit.heightOf(p.w, sw, sh, quality.outWidth, quality.outHeight)
+    if (l.flipV) {
+      // 負的縮放＝上下翻轉，位置改從下緣算
+      f.setScale(p.w * 100f, -h * 100f)
+      f.setPosition(p.x * 100f, (p.y + h) * 100f)
+    } else {
+      f.setScale(p.w * 100f, h * 100f)
+      f.setPosition(p.x * 100f, p.y * 100f)
     }
-    if (e.lowerThirdOn) {
-      OverlayBitmaps.lowerThird(e.title, e.subtitle)?.let { bmp ->
-        // 下標以 1080p 為基準保持一樣的實際大小
-        val basis = if (quality.portrait) 1080f else 1920f
-        val pct = (bmp.width / basis * 100f).coerceAtMost(92f)
-        addOverlay(bmp, pct, Corner.BOTTOM_LEFT, bottomExtra = if (quality.portrait) 10f else 4f)
+  }
+
+  private fun setLayers(list: List<Layer>, persist: Boolean = true) {
+    layers = list
+    if (persist) layerStore.save(list)
+  }
+
+  /** 新增圖層（放在最上面）並淡入 */
+  fun addLayer(l: Layer) {
+    setLayers(layers + l)
+    if (l.visible) fadeIn(l.id) else applyEffects()
+    syncMedia()
+  }
+
+  /** 修改圖層內容（文字、音量、循環…） */
+  fun updateLayer(l: Layer) {
+    val old = layer(l.id) ?: return
+    setLayers(layers.map { if (it.id == l.id) l else it })
+    if (old.text != l.text) { textSizes.remove(l.id) }
+    if (old.source != l.source || old.loop != l.loop) stopMedia(l.id)
+    tracks[l.id]?.volume = l.volume
+    applyEffects()
+    syncMedia()
+  }
+
+  fun renameLayer(id: String, name: String) {
+    setLayers(layers.map { if (it.id == id) it.copy(name = name) else it })
+  }
+
+  /** 顯示／隱藏，有 0.3 秒淡入淡出 */
+  fun setLayerVisible(id: String, visible: Boolean) {
+    val l = layer(id) ?: return
+    if (l.visible == visible) return
+    setLayers(layers.map { if (it.id == id) it.copy(visible = visible) else it })
+    if (visible) {
+      if (l.kind.visual) fadeIn(id) else applyEffects()
+      syncMedia()
+    } else if (l.kind.visual && filters[id] != null) {
+      fadingOut.add(id)
+      fade(id, 1f, 0f) {
+        fadingOut.remove(id)
+        applyEffects()
+        syncMedia()
+      }
+    } else {
+      applyEffects()
+      syncMedia()
+    }
+  }
+
+  /** 全部隱藏（換節目段落時一鍵清畫面） */
+  fun hideAllLayers() {
+    layers.filter { it.visible }.forEach { setLayerVisible(it.id, false) }
+  }
+
+  /** 往上（蓋住別人）或往下移一層 */
+  fun moveLayer(id: String, up: Boolean) {
+    val i = layers.indexOfFirst { it.id == id }
+    val j = if (up) i + 1 else i - 1
+    if (i < 0 || j !in layers.indices) return
+    val list = layers.toMutableList()
+    list[i] = list[j].also { list[j] = list[i] }
+    setLayers(list)
+    applyEffects()
+  }
+
+  /** 刪除圖層；回傳原本的位置，方便「復原」 */
+  fun removeLayer(id: String): Int {
+    val i = layers.indexOfFirst { it.id == id }
+    if (i < 0) return -1
+    stopMedia(id)
+    gifFilters.remove(id)
+    bitmaps.keys.filter { it.startsWith("$id:") }.forEach { bitmaps.remove(it) }
+    setLayers(layers.filterNot { it.id == id })
+    applyEffects()
+    // 檔案晚一點再刪，讓「復原」來得及
+    main.postDelayed({ purgeFiles() }, 8000)
+    return i
+  }
+
+  fun restoreLayer(l: Layer, index: Int) {
+    if (layer(l.id) != null) return
+    val list = layers.toMutableList()
+    list.add(index.coerceIn(0, list.size), l)
+    setLayers(list)
+    applyEffects()
+    syncMedia()
+  }
+
+  /** 刪掉沒有圖層在用的檔案 */
+  private fun purgeFiles() {
+    val used = layers.map { it.source }.toSet()
+    layerDir.listFiles()?.forEach { if (it.absolutePath !in used) it.delete() }
+  }
+
+  /** 拖曳、縮放中：直接改畫面，不存檔 */
+  fun previewPlacement(id: String, p: Placement) {
+    val l = layer(id) ?: return
+    val (sw, sh) = layerSize(l)
+    val clamped = Fit.clamp(p, Fit.heightOf(p.w, sw, sh, quality.outWidth, quality.outHeight))
+    val nl = l.withPlacement(quality.portrait, clamped)
+    setLayers(layers.map { if (it.id == id) nl else it }, persist = false)
+    filters[id]?.let { place(it, nl) }
+  }
+
+  fun commitPlacement() = layerStore.save(layers)
+
+  /** 回到自動擺放 */
+  fun resetPlacement(id: String) {
+    val l = layer(id) ?: return
+    val nl = l.withPlacement(quality.portrait, null)
+    setLayers(layers.map { if (it.id == id) nl else it })
+    filters[id]?.let { place(it, nl) }
+  }
+
+  private fun fadeIn(id: String) {
+    fadingIn.add(id)
+    applyEffects()
+    fade(id, 0f, 1f) { fadingIn.remove(id) }
+  }
+
+  private fun fade(id: String, from: Float, to: Float, done: () -> Unit) {
+    val start = SystemClock.uptimeMillis()
+    val dur = 300L
+    main.post(object : Runnable {
+      override fun run() {
+        val t = ((SystemClock.uptimeMillis() - start).toFloat() / dur).coerceIn(0f, 1f)
+        filters[id]?.alpha = from + (to - from) * t
+        if (t < 1f) main.postDelayed(this, 16) else done()
+      }
+    })
+  }
+
+  // ----- 影片、音樂 -----
+
+  /** 顯示中的影片／音樂要播放，隱藏或刪掉的就停掉 */
+  private fun syncMedia() {
+    val want = layers.filter { it.kind.media && (it.visible || it.id in fadingOut) }.associateBy { it.id }
+    (players.keys + tracks.keys).toSet().forEach { if (it !in want) stopMedia(it) }
+    want.values.forEach { l ->
+      when (l.kind) {
+        LayerKind.VIDEO -> if (l.id !in players) startVideo(l)
+        LayerKind.MUSIC -> if (l.id !in tracks) startMusic(l)
+        else -> Unit
       }
     }
   }
 
-  private fun addOverlay(bmp: Bitmap, widthPct: Float, corner: Corner, bottomExtra: Float = 0f) {
-    val f = ImageObjectFilterRender()
-    stream.getGlInterface().addFilter(f)
-    f.setImage(bmp)
-    val ratio = quality.outWidth.toFloat() / quality.outHeight.toFloat()
-    val sx = widthPct
-    val sy = widthPct * bmp.height / bmp.width * ratio
-    f.setScale(sx, sy)
-    val mx = 4f
-    val my = mx * ratio
-    val left = corner == Corner.TOP_LEFT || corner == Corner.BOTTOM_LEFT
-    val top = corner == Corner.TOP_LEFT || corner == Corner.TOP_RIGHT
-    val x = if (left) mx else 100f - sx - mx
-    val y = if (top) my + (if (quality.portrait) 3f else 0f) else 100f - sy - my - bottomExtra
-    f.setPosition(x, y)
+  private fun startVideo(l: Layer) {
+    val uri = Uri.parse(l.source)
+    val p = MediaPlayer()
+    players[l.id] = p
+    runCatching {
+      p.setDataSource(app, uri)
+      p.setVolume(0f, 0f)            // 手機不出聲，聲音交給混音器送進直播
+      p.isLooping = l.loop
+      p.setOnPreparedListener {
+        if (players[l.id] !== p) return@setOnPreparedListener
+        (filters[l.id] as? SurfaceFilterRender)?.surfaceTexture?.let { st -> runCatching { p.setSurface(Surface(st)) } }
+        p.start()
+        playerStart[l.id] = SystemClock.elapsedRealtime()
+        val duration = p.duration.toLong()
+        val track = PcmTrack(app, uri, l.loop, l.volume, clockMs = {
+          val st = playerStart[l.id] ?: -1L
+          if (st < 0) -1L else (SystemClock.elapsedRealtime() - st).let { if (l.loop && duration > 0) it % duration else it }
+        }, onEnded = {})
+        tracks[l.id] = track
+        mixer.add(track)
+      }
+      p.setOnCompletionListener { if (!l.loop) main.post { setLayerVisible(l.id, false) } }
+      p.setOnErrorListener { _, _, _ -> main.post { message = "影片「${l.name}」無法播放" }; true }
+      p.prepareAsync()
+    }.onFailure {
+      message = "影片「${l.name}」打不開，可能已被刪除或沒有讀取權限"
+      players.remove(l.id)
+      p.release()
+    }
   }
+
+  private fun startMusic(l: Layer) {
+    val track = PcmTrack(app, Uri.parse(l.source), l.loop, l.volume, clockMs = null) {
+      main.post { setLayerVisible(l.id, false) }
+    }
+    tracks[l.id] = track
+    mixer.add(track)
+  }
+
+  private fun stopMedia(id: String) {
+    players.remove(id)?.let { runCatching { it.stop() }; it.release() }
+    playerStart.remove(id)
+    tracks.remove(id)?.let { mixer.remove(it) }
+  }
+
+  private fun stopAllMedia() {
+    (players.keys + tracks.keys).toSet().forEach { stopMedia(it) }
+    mixer.clear()
+  }
+
+  // ----- 從檔案、貼圖新增 -----
+
+  private fun newId() = java.util.UUID.randomUUID().toString().take(12)
+
+  private fun displayName(uri: Uri): String? = runCatching {
+    app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+      if (it.moveToFirst()) it.getString(0) else null
+    }
+  }.getOrNull()?.substringBeforeLast('.')
+
+  /** 從相簿加圖片（PNG／JPG／WebP／GIF）：複製一份到 APP 資料夾，原檔刪了也沒關係 */
+  fun addImageFromUri(uri: Uri) {
+    thread(name = "addImage") {
+      val id = newId()
+      val mime = app.contentResolver.getType(uri) ?: ""
+      var gif = mime == "image/gif"
+      val ext = when { gif -> "gif"; mime.contains("png") -> "png"; mime.contains("webp") -> "webp"; else -> "jpg" }
+      val file = File(layerDir, "$id.$ext")
+      val ok = runCatching {
+        app.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+      }.isSuccess
+      val size = if (!ok) null else if (gif) {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.absolutePath, o)
+        // 太大的 GIF 每一格都要放進記憶體，當成靜態圖片避免當機
+        if (o.outWidth.toLong() * o.outHeight > 1_000_000) gif = false
+        o.outWidth to o.outHeight
+      } else {
+        OverlayBitmaps.fromFile(app, Uri.fromFile(file), 4096)?.let { b -> (b.width to b.height).also { b.recycle() } }
+      }
+      val name = displayName(uri) ?: "圖片"
+      main.post {
+        if (size == null || size.first <= 0) {
+          file.delete(); message = "這張圖片讀不到"
+        } else {
+          addLayer(Layer(id, LayerKind.IMAGE, name, source = file.absolutePath, gif = gif, srcW = size.first, srcH = size.second))
+          message = "已加入「$name」：在圖層清單點「調整位置」可以拖曳、縮放"
+        }
+      }
+    }
+  }
+
+  fun addSticker(item: StickerItem) {
+    addLayer(Layer(newId(), LayerKind.STICKER, item.name, source = "asset:" + item.file, gif = item.gif, srcW = item.w, srcH = item.h))
+    message = "已加入「${item.name}」"
+  }
+
+  fun addText(lt: LowerThird): String {
+    val id = newId()
+    addLayer(Layer(id, LayerKind.TEXT, lt.title.ifBlank { lt.subtitle }.take(20), text = lt))
+    return id
+  }
+
+  fun addLogo() {
+    val b = OverlayBitmaps.logo(app)
+    addLayer(Layer(newId(), LayerKind.LOGO, "Meikou Live Logo", source = "res:logo", srcW = b.width, srcH = b.height))
+  }
+
+  /** 影片、音樂不複製（可能很大），記住檔案網址並保留讀取權限 */
+  fun addMedia(uri: Uri, video: Boolean) {
+    runCatching { app.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    thread(name = "addMedia") {
+      var w = 0; var h = 0; var hasVideo = false
+      runCatching {
+        MediaMetadataRetriever().apply {
+          setDataSource(app, uri)
+          hasVideo = extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes"
+          w = extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+          h = extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+          val rot = extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+          if (rot == 90 || rot == 270) { val t = w; w = h; h = t }
+          release()
+        }
+      }
+      val name = displayName(uri) ?: if (video) "影片" else "音樂"
+      main.post {
+        if (video && (!hasVideo || w <= 0)) { message = "這個影片檔讀不到"; return@post }
+        if (video) {
+          addLayer(Layer(newId(), LayerKind.VIDEO, name, source = uri.toString(), srcW = w, srcH = h))
+          message = "已加入影片「$name」，播完會自動隱藏；直播或錄影時會連聲音一起送出"
+        } else {
+          addLayer(Layer(newId(), LayerKind.MUSIC, name, visible = false, source = uri.toString(), loop = true, volume = 0.6f))
+          message = "已加入音樂「$name」：打開眼睛就開始播，直播或錄影時才會送出聲音"
+        }
+      }
+    }
+  }
+
+  /** 圖層清單的小縮圖 */
+  fun thumbnail(l: Layer): Bitmap? = runCatching {
+    when (l.kind) {
+      LayerKind.TEXT -> l.text?.let { OverlayBitmaps.lowerThird(it, 0.4f) }
+      LayerKind.MUSIC -> null
+      LayerKind.VIDEO -> MediaMetadataRetriever().run {
+        setDataSource(app, Uri.parse(l.source))
+        val b = getFrameAtTime(500_000)
+        release()
+        b?.let { Bitmap.createScaledBitmap(it, 160, (160f * it.height / it.width).toInt().coerceAtLeast(1), true) }
+      }
+      LayerKind.LOGO -> OverlayBitmaps.logo(app)
+      else -> {
+        val src = l.source
+        if (src.startsWith("asset:")) {
+          val path = src.removePrefix("asset:").substringBeforeLast('.') + "_thumb.webp"
+          OverlayBitmaps.fromAsset(app, path) ?: OverlayBitmaps.fromAsset(app, src.removePrefix("asset:"))
+        } else OverlayBitmaps.fromFile(app, Uri.fromFile(File(src)), 200)
+      }
+    }
+  }.getOrNull()
 
   // ---------- 計時 ----------
 
@@ -590,5 +1020,13 @@ class StreamController(private val app: Context) {
 
   companion object {
     const val KEY_CAMERA = "CAMERA"
+  }
+}
+
+/** 可以重複加入的 GIF 濾鏡：清掉濾鏡後再加回來時，重新上傳已解碼的畫格 */
+class ReusableGifFilter : GifObjectFilterRender() {
+  override fun initGlFilter(context: Context) {
+    super.initGlFilter(context)
+    if (streamObject?.bitmaps != null) shouldLoad = true
   }
 }

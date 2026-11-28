@@ -20,11 +20,14 @@ import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -129,6 +132,7 @@ fun StudioOverlay(
 
   // 控制面板可以收起來，只留一個小按鈕（直式往下滑、橫式往右滑；點小按鈕或反方向滑叫回來）
   var collapsed by rememberSaveable { mutableStateOf(false) }
+  var panelH by remember { mutableIntStateOf(0) }
   val safe = WindowInsets.safeDrawing
 
   if (!landscape) {
@@ -156,6 +160,11 @@ fun StudioOverlay(
         ) { SideTools(c, onEffects, labels) }
       }
 
+      // 變焦（鏡頭）切換，放在控制面板上方
+      val density = androidx.compose.ui.platform.LocalDensity.current
+      ZoomChips(c, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safe)
+        .padding(bottom = if (collapsed) 54.dp else with(density) { panelH.toDp() } + 10.dp))
+
       // 下方控制面板：半透明、貼齊螢幕底部，往下滑收起
       AnimatedVisibility(
         !collapsed, Modifier.align(Alignment.BottomCenter),
@@ -163,6 +172,7 @@ fun StudioOverlay(
       ) {
         Column(
           Modifier.fillMaxWidth()
+            .onSizeChanged { panelH = it.height }
             .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(C.Panel)
             .swipe(vertical = true, towardsPositive = true) { collapsed = true }
             .windowInsetsPadding(safe.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
@@ -181,7 +191,7 @@ fun StudioOverlay(
           Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             SquareButton(R.drawable.ic_folder, "相簿", onGallery, size = 48)
             BigButton(mode, c.isRecording, onBig, size = 70)
-            SquareButton(R.drawable.ic_layers, "疊加圖層", { onEffects(EffectsTab.IMAGE) }, size = 48)
+            SquareButton(R.drawable.ic_layers, "疊加圖層", { onEffects(EffectsTab.LAYERS) }, size = 48)
           }
         }
       }
@@ -208,6 +218,7 @@ fun StudioOverlay(
           GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera)
         }
         if (c.isRecording) RecBadge(c.recSeconds, Modifier.align(Alignment.TopCenter).padding(top = 64.dp, end = endGap))
+        ZoomChips(c, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp, end = endGap))
         // 左下狀態
         Row(
           Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 14.dp)
@@ -240,7 +251,7 @@ fun StudioOverlay(
             BigButton(mode, c.isRecording, onBig, size = 72)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               SquareButton(R.drawable.ic_folder, "相簿", onGallery, size = 42)
-              SquareButton(R.drawable.ic_layers, "疊加圖層", { onEffects(EffectsTab.IMAGE) }, size = 42)
+              SquareButton(R.drawable.ic_layers, "疊加圖層", { onEffects(EffectsTab.LAYERS) }, size = 42)
             }
           }
         }
@@ -253,6 +264,43 @@ fun StudioOverlay(
       }
     }
   }
+}
+
+/** 鏡頭變焦：0.6x（超廣角，手機有的話）、1x、2x…；兩指縮放也可以 */
+@Composable
+fun ZoomChips(c: StreamController, modifier: Modifier = Modifier) {
+  val stops = remember(c.zoomMin, c.zoomMax) {
+    buildList {
+      if (c.zoomMin < 0.95f) add(c.zoomMin)
+      add(1f)
+      listOf(2f, 3f, 5f, 10f).filter { it <= c.zoomMax + 0.01f }.take(if (c.zoomMin < 0.95f) 2 else 3).forEach { add(it) }
+    }
+  }
+  if (stops.size < 2) return
+  val nearest = stops.minByOrNull { kotlin.math.abs(kotlin.math.ln(it / c.zoom)) }
+  Row(
+    modifier.clip(RoundedCornerShape(18.dp)).background(C.Glass).padding(3.dp),
+    horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
+  ) {
+    stops.forEach { z ->
+      val on = z == nearest
+      val label = if (on) fmtZoom(c.zoom) + "x" else fmtZoom(z)
+      Box(
+        Modifier.size(if (on) 44.dp else 34.dp, 32.dp).clip(RoundedCornerShape(16.dp))
+          .background(if (on) Color(0x33FFFFFF) else Color.Transparent)
+          .clickable(role = Role.Button) { c.zoomTo(z) }
+          .semantics { contentDescription = "變焦 ${fmtZoom(z)} 倍" },
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(label, color = if (on) Color(0xFFFFD54A) else C.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+      }
+    }
+  }
+}
+
+private fun fmtZoom(z: Float): String {
+  val r = kotlin.math.round(z * 10f) / 10f
+  return if (r % 1f == 0f) r.toInt().toString() else r.toString()
 }
 
 /** 面板上方（直式）或左邊（橫式）的小把手：點一下或拖動都會收起 */
@@ -328,7 +376,7 @@ private fun SlimToolbar(c: StreamController, onSettings: () -> Unit, onEffects: 
     SlimButton(R.drawable.ic_tune, "設定", onClick = onSettings)
     SlimButton(R.drawable.ic_sparkle, "美顏") { onEffects(EffectsTab.BEAUTY) }
     SlimButton(R.drawable.ic_text, "文字") { onEffects(EffectsTab.TEXT) }
-    SlimButton(R.drawable.ic_image, "圖片") { onEffects(EffectsTab.IMAGE) }
+    SlimButton(R.drawable.ic_layers, "圖層") { onEffects(EffectsTab.LAYERS) }
     SlimButton(
       if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
       if (c.micMuted) "已靜音，點一下開啟麥克風" else "麥克風",
@@ -351,7 +399,7 @@ private fun SlimButton(icon: Int, desc: String, tint: Color = C.Text, onClick: (
 private fun SideTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labels: Boolean = true) {
   LabeledIcon(R.drawable.ic_sparkle, "美顏", { onEffects(EffectsTab.BEAUTY) }, showLabel = labels)
   LabeledIcon(R.drawable.ic_text, "文字", { onEffects(EffectsTab.TEXT) }, showLabel = labels)
-  LabeledIcon(R.drawable.ic_image, "圖片", { onEffects(EffectsTab.IMAGE) }, showLabel = labels)
+  LabeledIcon(R.drawable.ic_layers, "圖層", { onEffects(EffectsTab.LAYERS) }, showLabel = labels)
   LabeledIcon(
     if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
     if (c.micMuted) "已靜音" else "麥克風",

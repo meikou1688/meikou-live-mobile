@@ -2,17 +2,22 @@
 
 Meikou Live Mobile 是免費、開源的手機直播 APP（Android），可以直接直播到 YouTube、Facebook、Twitch 或任何 RTMP / SRT 伺服器，也可以把手機當成 **Meikou Live Studio** 導播機的無線攝影機。
 
-## v0.3.3 功能
+## v0.4.0 功能
 
 | 分類 | 功能 |
 |---|---|
 | 直播 | RTMP / RTMPS / SRT 推流；YouTube、Facebook、Twitch 內建伺服器，只要填串流金鑰；自訂伺服器 |
 | 多平台 | 同時推到多個平台：畫面只編碼一次；每個平台各自顯示狀態、各自斷線重連；位元率跟著最慢的那一路自動調整 |
 | 留言與觀看人數 | YouTube（API 金鑰，自動找到頻道的公開直播；不公開直播可貼網址）、Facebook 粉絲專頁（存取權杖）；留言只顯示在手機上 |
-| 畫質 | 720p / 1080p、30 / 60 fps；輸出方向「自動」（跟著手機拿的方向，開播後鎖定）、固定直式 9:16 或固定橫式 16:9；依網路自動調整位元率 |
+| 畫質 | 720p / 1080p / 4K、30 / 60 fps（4K 會先檢查手機的相機和編碼器支不支援；Facebook、Twitch 最高只收 1080p）；輸出方向「自動」（跟著手機拿的方向，開播後鎖定）、固定直式 9:16 或固定橫式 16:9；依網路自動調整位元率 |
 | 錄影 | 錄成 MP4，自動存到相簿 `Movies/Meikou Live Mobile` |
-| 美顏與濾鏡 | 磨皮、美白；原圖、清透、暖陽、冷調、黑白（刻意不做瘦臉、大眼） |
-| 疊加 | 下標（主標題＋副標題）、Logo 浮水印、自訂圖片，可選四個角落 |
+| 鏡頭 | 後鏡頭（主鏡頭 1x）／前鏡頭；0.6x 超廣角、2x、3x… 變焦按鈕和兩指縮放（多鏡頭手機會自動切換實體鏡頭） |
+| 美顏與濾鏡 | 磨皮、美白；11 種濾鏡：原圖、清透、鮮豔、柔和、暖陽、冷調、復古、晨光、LOMO、懷舊、黑白（RootEncoder 內建 OpenGL 濾鏡），縮圖用彩色範例圖示意（刻意不做瘦臉、大眼） |
+| 圖層 | 不限張數，依順序疊加（上面蓋住下面），可上移下移；右滑顯示／隱藏（0.3 秒淡入淡出）、左滑刪除（可復原）、一鍵全部隱藏；直播中隨時切換；APP 關掉再開還在 |
+| 圖層內容 | 相簿圖片（PNG／JPG／WebP／GIF 動畫）、內建貼圖（煙火與彩帶動畫、慶祝、車子、帽子圍巾、表情、256 面國旗可搜尋）、姓名標、Logo、影片（片頭片尾，播完自動隱藏或循環）、音樂（背景音樂，循環或播一次） |
+| 擺放 | 在預覽畫面上單指拖曳、兩指縮放；滿版／置中／自動。自動擺放：和畫面同比例的圖（例如 16:9 1080p 直播放 1920×1080）直接滿版，其他以 1080p 為基準照原始像素大小置中；直式、橫式各自記住位置 |
+| 姓名標 | 7 種樣式（經典、新聞、品牌綠、極簡、金色、膠囊、純文字）× 12 種顏色，主標、副標可分別選色；可以建立多個（主持人、每位來賓各一個） |
+| 聲音 | 影片和音樂的聲音直接混進直播／錄影（手機不放出聲音，避免回音），可調音量；麥克風靜音時音樂照樣送出 |
 | 導播機攝影機模式 | 搭配 Meikou Live Studio：區網自動搜尋、掃 QR Code 連線、SRT 加密傳輸（AES-128）；Tally 燈號（播出紅框、預覽綠框）；AE/AF 鎖定、暗螢幕省電 |
 | 外網連線 | 手機在外面用 4G／5G 也能連回導播機：Studio 自動請路由器開埠（UPnP），或兩邊都裝 Tailscale；QR Code 裡的位址同時試連，在家在外都掃同一張 |
 | 其他 | 翻轉鏡頭、靜音、點畫面對焦、全螢幕（狀態列、導覽列自動隱藏，從螢幕邊緣滑一下會出現）；控制面板半透明、貼齊螢幕邊緣，可滑動收起只留一個小按鈕（直式往下滑、橫式往右滑）；橫式左側工具列是細長半透明的一條；小螢幕或大字體時自動只顯示圖示 |
@@ -37,7 +42,7 @@ Meikou Live Mobile 是免費、開源的手機直播 APP（Android），可以�
 
 ```bash
 bash scripts/build-rootencoder.sh   # 第一次：編譯推流函式庫到本機 Maven
-./gradlew :app:testDebugUnitTest    # 單元測試：導播機搜尋、Tally、YouTube／Facebook 回應解析
+./gradlew :app:testDebugUnitTest    # 單元測試：導播機搜尋、Tally、YouTube／Facebook 回應解析、圖層擺放、混音
 ./gradlew :app:assembleRelease      # APK 在 app/build/outputs/apk/release/
 ```
 
@@ -48,3 +53,6 @@ bash scripts/build-rootencoder.sh   # 第一次：編譯推流函式庫到本機
 - [RootEncoder](https://github.com/pedroSG94/RootEncoder)（Apache 2.0）：相機、編碼、RTMP / SRT 推流
 - Jetpack Compose（Apache 2.0）：介面
 - Google 程式碼掃描器（play-services-code-scanner）：掃描導播機的 QR Code
+- [Noto Emoji](https://github.com/googlefonts/noto-emoji)（Apache 2.0）：內建貼圖（3D 版本）
+- [region-flags](https://github.com/behdad/region-flags)（公有領域）：國旗圖檔
+- 煙火、彩帶動畫：本專案自己產生（`tools/make_stickers.py`）

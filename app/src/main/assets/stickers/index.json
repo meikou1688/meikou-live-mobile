@@ -1,0 +1,2851 @@
+{
+"categories": [
+{
+"id": "anim",
+"name": "動畫",
+"items": [
+{
+"id": "anim/fireworks_color",
+"name": "彩色煙火",
+"file": "stickers/anim/fireworks_color.gif",
+"gif": true,
+"w": 400,
+"h": 400,
+"thumb": "stickers/anim/fireworks_color_thumb.webp"
+},
+{
+"id": "anim/fireworks_gold",
+"name": "金色煙火",
+"file": "stickers/anim/fireworks_gold.gif",
+"gif": true,
+"w": 400,
+"h": 400,
+"thumb": "stickers/anim/fireworks_gold_thumb.webp"
+},
+{
+"id": "anim/confetti",
+"name": "彩帶飄落",
+"file": "stickers/anim/confetti.gif",
+"gif": true,
+"w": 400,
+"h": 400,
+"thumb": "stickers/anim/confetti_thumb.webp"
+}
+]
+},
+{
+"id": "celebrate",
+"name": "慶祝",
+"items": [
+{
+"id": "celebrate/1f386",
+"name": "煙火",
+"file": "stickers/celebrate/1f386.webp",
+"thumb": "stickers/celebrate/1f386_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f387",
+"name": "仙女棒",
+"file": "stickers/celebrate/1f387.webp",
+"thumb": "stickers/celebrate/1f387_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f389",
+"name": "拉炮",
+"file": "stickers/celebrate/1f389.webp",
+"thumb": "stickers/celebrate/1f389_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f38a",
+"name": "彩球",
+"file": "stickers/celebrate/1f38a.webp",
+"thumb": "stickers/celebrate/1f38a_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f388",
+"name": "氣球",
+"file": "stickers/celebrate/1f388.webp",
+"thumb": "stickers/celebrate/1f388_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f381",
+"name": "禮物",
+"file": "stickers/celebrate/1f381.webp",
+"thumb": "stickers/celebrate/1f381_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f382",
+"name": "生日蛋糕",
+"file": "stickers/celebrate/1f382.webp",
+"thumb": "stickers/celebrate/1f382_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f3c6",
+"name": "獎盃",
+"file": "stickers/celebrate/1f3c6.webp",
+"thumb": "stickers/celebrate/1f3c6_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f947",
+"name": "金牌",
+"file": "stickers/celebrate/1f947.webp",
+"thumb": "stickers/celebrate/1f947_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/2728",
+"name": "閃亮",
+"file": "stickers/celebrate/2728.webp",
+"thumb": "stickers/celebrate/2728_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f31f",
+"name": "星星",
+"file": "stickers/celebrate/1f31f.webp",
+"thumb": "stickers/celebrate/1f31f_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f525",
+"name": "火",
+"file": "stickers/celebrate/1f525.webp",
+"thumb": "stickers/celebrate/1f525_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f4af",
+"name": "100分",
+"file": "stickers/celebrate/1f4af.webp",
+"thumb": "stickers/celebrate/1f4af_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f3ee",
+"name": "燈籠",
+"file": "stickers/celebrate/1f3ee.webp",
+"thumb": "stickers/celebrate/1f3ee_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f9e7",
+"name": "紅包",
+"file": "stickers/celebrate/1f9e7.webp",
+"thumb": "stickers/celebrate/1f9e7_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f3b5",
+"name": "音符",
+"file": "stickers/celebrate/1f3b5.webp",
+"thumb": "stickers/celebrate/1f3b5_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f3a4",
+"name": "麥克風",
+"file": "stickers/celebrate/1f3a4.webp",
+"thumb": "stickers/celebrate/1f3a4_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "celebrate/1f4e2",
+"name": "大聲公",
+"file": "stickers/celebrate/1f4e2.webp",
+"thumb": "stickers/celebrate/1f4e2_thumb.webp",
+"w": 512,
+"h": 512
+}
+]
+},
+{
+"id": "cars",
+"name": "車子",
+"items": [
+{
+"id": "cars/1f697",
+"name": "汽車",
+"file": "stickers/cars/1f697.webp",
+"thumb": "stickers/cars/1f697_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f699",
+"name": "休旅車",
+"file": "stickers/cars/1f699.webp",
+"thumb": "stickers/cars/1f699_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f3ce",
+"name": "跑車",
+"file": "stickers/cars/1f3ce.webp",
+"thumb": "stickers/cars/1f3ce_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f695",
+"name": "計程車",
+"file": "stickers/cars/1f695.webp",
+"thumb": "stickers/cars/1f695_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f68c",
+"name": "公車",
+"file": "stickers/cars/1f68c.webp",
+"thumb": "stickers/cars/1f68c_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f693",
+"name": "警車",
+"file": "stickers/cars/1f693.webp",
+"thumb": "stickers/cars/1f693_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f691",
+"name": "救護車",
+"file": "stickers/cars/1f691.webp",
+"thumb": "stickers/cars/1f691_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f692",
+"name": "消防車",
+"file": "stickers/cars/1f692.webp",
+"thumb": "stickers/cars/1f692_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f69a",
+"name": "貨車",
+"file": "stickers/cars/1f69a.webp",
+"thumb": "stickers/cars/1f69a_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f3cd",
+"name": "重機",
+"file": "stickers/cars/1f3cd.webp",
+"thumb": "stickers/cars/1f3cd_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f6f5",
+"name": "機車",
+"file": "stickers/cars/1f6f5.webp",
+"thumb": "stickers/cars/1f6f5_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f6b2",
+"name": "腳踏車",
+"file": "stickers/cars/1f6b2.webp",
+"thumb": "stickers/cars/1f6b2_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f684",
+"name": "高鐵",
+"file": "stickers/cars/1f684.webp",
+"thumb": "stickers/cars/1f684_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/2708",
+"name": "飛機",
+"file": "stickers/cars/2708.webp",
+"thumb": "stickers/cars/2708_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "cars/1f680",
+"name": "火箭",
+"file": "stickers/cars/1f680.webp",
+"thumb": "stickers/cars/1f680_thumb.webp",
+"w": 512,
+"h": 512
+}
+]
+},
+{
+"id": "wear",
+"name": "帽子圍巾",
+"items": [
+{
+"id": "wear/1f3a9",
+"name": "紳士帽",
+"file": "stickers/wear/1f3a9.webp",
+"thumb": "stickers/wear/1f3a9_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "wear/1f452",
+"name": "遮陽帽",
+"file": "stickers/wear/1f452.webp",
+"thumb": "stickers/wear/1f452_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "wear/1f9e2",
+"name": "棒球帽",
+"file": "stickers/wear/1f9e2.webp",
+"thumb": "stickers/wear/1f9e2_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "wear/1f393",
+"name": "學士帽",
+"file": "stickers/wear/1f393.webp",
+"thumb": "stickers/wear/1f393_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "wear/1f451",
+"name": "皇冠",
+"file": "stickers/wear/1f451.webp",
+"thumb": "stickers/wear/1f451_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "wear/26d1",
+"name": "安全帽",
+"file": "stickers/wear/26d1.webp",
+"thumb": "stickers/wear/26d1_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "wear/1f9e3",
+"name": "圍巾",
+"file": "stickers/wear/1f9e3.webp",
+"thumb": "stickers/wear/1f9e3_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "wear/1f9e4",
+"name": "手套",
+"file": "stickers/wear/1f9e4.webp",
+"thumb": "stickers/wear/1f9e4_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "wear/1f576",
+"name": "墨鏡",
+"file": "stickers/wear/1f576.webp",
+"thumb": "stickers/wear/1f576_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "wear/1f453",
+"name": "眼鏡",
+"file": "stickers/wear/1f453.webp",
+"thumb": "stickers/wear/1f453_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "wear/1f380",
+"name": "蝴蝶結",
+"file": "stickers/wear/1f380.webp",
+"thumb": "stickers/wear/1f380_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "wear/1f454",
+"name": "領帶",
+"file": "stickers/wear/1f454.webp",
+"thumb": "stickers/wear/1f454_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "wear/1f97d",
+"name": "護目鏡",
+"file": "stickers/wear/1f97d.webp",
+"thumb": "stickers/wear/1f97d_thumb.webp",
+"w": 512,
+"h": 512
+}
+]
+},
+{
+"id": "faces",
+"name": "表情",
+"items": [
+{
+"id": "faces/1f602",
+"name": "笑哭",
+"file": "stickers/faces/1f602.webp",
+"thumb": "stickers/faces/1f602_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/1f60d",
+"name": "愛心眼",
+"file": "stickers/faces/1f60d.webp",
+"thumb": "stickers/faces/1f60d_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/1f60e",
+"name": "酷",
+"file": "stickers/faces/1f60e.webp",
+"thumb": "stickers/faces/1f60e_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/1f973",
+"name": "派對",
+"file": "stickers/faces/1f973.webp",
+"thumb": "stickers/faces/1f973_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/1f914",
+"name": "思考",
+"file": "stickers/faces/1f914.webp",
+"thumb": "stickers/faces/1f914_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/1f631",
+"name": "驚嚇",
+"file": "stickers/faces/1f631.webp",
+"thumb": "stickers/faces/1f631_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/1f62d",
+"name": "大哭",
+"file": "stickers/faces/1f62d.webp",
+"thumb": "stickers/faces/1f62d_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/1f44d",
+"name": "讚",
+"file": "stickers/faces/1f44d.webp",
+"thumb": "stickers/faces/1f44d_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/1f44f",
+"name": "拍手",
+"file": "stickers/faces/1f44f.webp",
+"thumb": "stickers/faces/1f44f_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/1f64f",
+"name": "拜託",
+"file": "stickers/faces/1f64f.webp",
+"thumb": "stickers/faces/1f64f_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/2764",
+"name": "愛心",
+"file": "stickers/faces/2764.webp",
+"thumb": "stickers/faces/2764_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/1f496",
+"name": "閃亮愛心",
+"file": "stickers/faces/1f496.webp",
+"thumb": "stickers/faces/1f496_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/1f4a5",
+"name": "碰",
+"file": "stickers/faces/1f4a5.webp",
+"thumb": "stickers/faces/1f4a5_thumb.webp",
+"w": 512,
+"h": 512
+},
+{
+"id": "faces/1f440",
+"name": "眼睛",
+"file": "stickers/faces/1f440.webp",
+"thumb": "stickers/faces/1f440_thumb.webp",
+"w": 512,
+"h": 512
+}
+]
+},
+{
+"id": "flags",
+"name": "國旗",
+"items": [
+{
+"id": "flags/TW",
+"name": "台灣",
+"file": "stickers/flags/TW.webp",
+"thumb": "stickers/flags/TW_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "TW"
+},
+{
+"id": "flags/JP",
+"name": "日本",
+"file": "stickers/flags/JP.webp",
+"thumb": "stickers/flags/JP_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "JP"
+},
+{
+"id": "flags/KR",
+"name": "韓國",
+"file": "stickers/flags/KR.webp",
+"thumb": "stickers/flags/KR_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "KR"
+},
+{
+"id": "flags/US",
+"name": "美國",
+"file": "stickers/flags/US.webp",
+"thumb": "stickers/flags/US_thumb.webp",
+"w": 600,
+"h": 316,
+"code": "US"
+},
+{
+"id": "flags/GB",
+"name": "英國",
+"file": "stickers/flags/GB.webp",
+"thumb": "stickers/flags/GB_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "GB"
+},
+{
+"id": "flags/FR",
+"name": "法國",
+"file": "stickers/flags/FR.webp",
+"thumb": "stickers/flags/FR_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "FR"
+},
+{
+"id": "flags/DE",
+"name": "德國",
+"file": "stickers/flags/DE.webp",
+"thumb": "stickers/flags/DE_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "DE"
+},
+{
+"id": "flags/IT",
+"name": "義大利",
+"file": "stickers/flags/IT.webp",
+"thumb": "stickers/flags/IT_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "IT"
+},
+{
+"id": "flags/ES",
+"name": "西班牙",
+"file": "stickers/flags/ES.webp",
+"thumb": "stickers/flags/ES_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "ES"
+},
+{
+"id": "flags/CA",
+"name": "加拿大",
+"file": "stickers/flags/CA.webp",
+"thumb": "stickers/flags/CA_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "CA"
+},
+{
+"id": "flags/AU",
+"name": "澳洲",
+"file": "stickers/flags/AU.webp",
+"thumb": "stickers/flags/AU_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "AU"
+},
+{
+"id": "flags/NZ",
+"name": "紐西蘭",
+"file": "stickers/flags/NZ.webp",
+"thumb": "stickers/flags/NZ_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "NZ"
+},
+{
+"id": "flags/TH",
+"name": "泰國",
+"file": "stickers/flags/TH.webp",
+"thumb": "stickers/flags/TH_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "TH"
+},
+{
+"id": "flags/VN",
+"name": "越南",
+"file": "stickers/flags/VN.webp",
+"thumb": "stickers/flags/VN_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "VN"
+},
+{
+"id": "flags/PH",
+"name": "菲律賓",
+"file": "stickers/flags/PH.webp",
+"thumb": "stickers/flags/PH_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "PH"
+},
+{
+"id": "flags/MY",
+"name": "馬來西亞",
+"file": "stickers/flags/MY.webp",
+"thumb": "stickers/flags/MY_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "MY"
+},
+{
+"id": "flags/SG",
+"name": "新加坡",
+"file": "stickers/flags/SG.webp",
+"thumb": "stickers/flags/SG_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "SG"
+},
+{
+"id": "flags/ID",
+"name": "印尼",
+"file": "stickers/flags/ID.webp",
+"thumb": "stickers/flags/ID_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "ID"
+},
+{
+"id": "flags/IN",
+"name": "印度",
+"file": "stickers/flags/IN.webp",
+"thumb": "stickers/flags/IN_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "IN"
+},
+{
+"id": "flags/HK",
+"name": "香港",
+"file": "stickers/flags/HK.webp",
+"thumb": "stickers/flags/HK_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "HK"
+},
+{
+"id": "flags/MO",
+"name": "澳門",
+"file": "stickers/flags/MO.webp",
+"thumb": "stickers/flags/MO_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "MO"
+},
+{
+"id": "flags/CN",
+"name": "中國",
+"file": "stickers/flags/CN.webp",
+"thumb": "stickers/flags/CN_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "CN"
+},
+{
+"id": "flags/BR",
+"name": "巴西",
+"file": "stickers/flags/BR.webp",
+"thumb": "stickers/flags/BR_thumb.webp",
+"w": 600,
+"h": 420,
+"code": "BR"
+},
+{
+"id": "flags/MX",
+"name": "墨西哥",
+"file": "stickers/flags/MX.webp",
+"thumb": "stickers/flags/MX_thumb.webp",
+"w": 600,
+"h": 343,
+"code": "MX"
+},
+{
+"id": "flags/AR",
+"name": "阿根廷",
+"file": "stickers/flags/AR.webp",
+"thumb": "stickers/flags/AR_thumb.webp",
+"w": 600,
+"h": 375,
+"code": "AR"
+},
+{
+"id": "flags/EU",
+"name": "歐盟",
+"file": "stickers/flags/EU.webp",
+"thumb": "stickers/flags/EU_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "EU"
+},
+{
+"id": "flags/UN",
+"name": "聯合國",
+"file": "stickers/flags/UN.webp",
+"thumb": "stickers/flags/UN_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "UN"
+},
+{
+"id": "flags/AD",
+"name": "安道爾",
+"file": "stickers/flags/AD.webp",
+"thumb": "stickers/flags/AD_thumb.webp",
+"w": 600,
+"h": 420,
+"code": "AD"
+},
+{
+"id": "flags/AE",
+"name": "阿拉伯聯合大公國",
+"file": "stickers/flags/AE.webp",
+"thumb": "stickers/flags/AE_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "AE"
+},
+{
+"id": "flags/AF",
+"name": "阿富汗",
+"file": "stickers/flags/AF.webp",
+"thumb": "stickers/flags/AF_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "AF"
+},
+{
+"id": "flags/AG",
+"name": "安地卡及巴布達",
+"file": "stickers/flags/AG.webp",
+"thumb": "stickers/flags/AG_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "AG"
+},
+{
+"id": "flags/AI",
+"name": "安圭拉",
+"file": "stickers/flags/AI.webp",
+"thumb": "stickers/flags/AI_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "AI"
+},
+{
+"id": "flags/AL",
+"name": "阿爾巴尼亞",
+"file": "stickers/flags/AL.webp",
+"thumb": "stickers/flags/AL_thumb.webp",
+"w": 600,
+"h": 429,
+"code": "AL"
+},
+{
+"id": "flags/AM",
+"name": "亞美尼亞",
+"file": "stickers/flags/AM.webp",
+"thumb": "stickers/flags/AM_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "AM"
+},
+{
+"id": "flags/AO",
+"name": "安哥拉",
+"file": "stickers/flags/AO.webp",
+"thumb": "stickers/flags/AO_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "AO"
+},
+{
+"id": "flags/AQ",
+"name": "南極洲",
+"file": "stickers/flags/AQ.webp",
+"thumb": "stickers/flags/AQ_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "AQ"
+},
+{
+"id": "flags/AS",
+"name": "美屬薩摩亞",
+"file": "stickers/flags/AS.webp",
+"thumb": "stickers/flags/AS_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "AS"
+},
+{
+"id": "flags/AT",
+"name": "奧地利",
+"file": "stickers/flags/AT.webp",
+"thumb": "stickers/flags/AT_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "AT"
+},
+{
+"id": "flags/AW",
+"name": "阿魯巴",
+"file": "stickers/flags/AW.webp",
+"thumb": "stickers/flags/AW_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "AW"
+},
+{
+"id": "flags/AX",
+"name": "奧蘭",
+"file": "stickers/flags/AX.webp",
+"thumb": "stickers/flags/AX_thumb.webp",
+"w": 600,
+"h": 392,
+"code": "AX"
+},
+{
+"id": "flags/AZ",
+"name": "亞塞拜然",
+"file": "stickers/flags/AZ.webp",
+"thumb": "stickers/flags/AZ_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "AZ"
+},
+{
+"id": "flags/BA",
+"name": "波士尼亞與赫塞哥維納",
+"file": "stickers/flags/BA.webp",
+"thumb": "stickers/flags/BA_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "BA"
+},
+{
+"id": "flags/BB",
+"name": "巴貝多",
+"file": "stickers/flags/BB.webp",
+"thumb": "stickers/flags/BB_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "BB"
+},
+{
+"id": "flags/BD",
+"name": "孟加拉",
+"file": "stickers/flags/BD.webp",
+"thumb": "stickers/flags/BD_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "BD"
+},
+{
+"id": "flags/BE",
+"name": "比利時",
+"file": "stickers/flags/BE.webp",
+"thumb": "stickers/flags/BE_thumb.webp",
+"w": 600,
+"h": 520,
+"code": "BE"
+},
+{
+"id": "flags/BF",
+"name": "布吉納法索",
+"file": "stickers/flags/BF.webp",
+"thumb": "stickers/flags/BF_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "BF"
+},
+{
+"id": "flags/BG",
+"name": "保加利亞",
+"file": "stickers/flags/BG.webp",
+"thumb": "stickers/flags/BG_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "BG"
+},
+{
+"id": "flags/BH",
+"name": "巴林",
+"file": "stickers/flags/BH.webp",
+"thumb": "stickers/flags/BH_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "BH"
+},
+{
+"id": "flags/BI",
+"name": "蒲隆地",
+"file": "stickers/flags/BI.webp",
+"thumb": "stickers/flags/BI_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "BI"
+},
+{
+"id": "flags/BJ",
+"name": "貝南",
+"file": "stickers/flags/BJ.webp",
+"thumb": "stickers/flags/BJ_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "BJ"
+},
+{
+"id": "flags/BL",
+"name": "聖巴泰勒米",
+"file": "stickers/flags/BL.webp",
+"thumb": "stickers/flags/BL_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "BL"
+},
+{
+"id": "flags/BM",
+"name": "百慕大",
+"file": "stickers/flags/BM.webp",
+"thumb": "stickers/flags/BM_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "BM"
+},
+{
+"id": "flags/BN",
+"name": "汶萊",
+"file": "stickers/flags/BN.webp",
+"thumb": "stickers/flags/BN_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "BN"
+},
+{
+"id": "flags/BO",
+"name": "玻利維亞",
+"file": "stickers/flags/BO.webp",
+"thumb": "stickers/flags/BO_thumb.webp",
+"w": 600,
+"h": 409,
+"code": "BO"
+},
+{
+"id": "flags/BQ",
+"name": "荷蘭加勒比區",
+"file": "stickers/flags/BQ.webp",
+"thumb": "stickers/flags/BQ_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "BQ"
+},
+{
+"id": "flags/BS",
+"name": "巴哈馬",
+"file": "stickers/flags/BS.webp",
+"thumb": "stickers/flags/BS_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "BS"
+},
+{
+"id": "flags/BT",
+"name": "不丹",
+"file": "stickers/flags/BT.webp",
+"thumb": "stickers/flags/BT_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "BT"
+},
+{
+"id": "flags/BV",
+"name": "布韋島",
+"file": "stickers/flags/BV.webp",
+"thumb": "stickers/flags/BV_thumb.webp",
+"w": 600,
+"h": 436,
+"code": "BV"
+},
+{
+"id": "flags/BW",
+"name": "波札那",
+"file": "stickers/flags/BW.webp",
+"thumb": "stickers/flags/BW_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "BW"
+},
+{
+"id": "flags/BY",
+"name": "白俄羅斯",
+"file": "stickers/flags/BY.webp",
+"thumb": "stickers/flags/BY_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "BY"
+},
+{
+"id": "flags/BZ",
+"name": "貝里斯",
+"file": "stickers/flags/BZ.webp",
+"thumb": "stickers/flags/BZ_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "BZ"
+},
+{
+"id": "flags/CC",
+"name": "科科斯（基林）群島",
+"file": "stickers/flags/CC.webp",
+"thumb": "stickers/flags/CC_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "CC"
+},
+{
+"id": "flags/CD",
+"name": "剛果民主共和國",
+"file": "stickers/flags/CD.webp",
+"thumb": "stickers/flags/CD_thumb.webp",
+"w": 600,
+"h": 450,
+"code": "CD"
+},
+{
+"id": "flags/CF",
+"name": "中非",
+"file": "stickers/flags/CF.webp",
+"thumb": "stickers/flags/CF_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "CF"
+},
+{
+"id": "flags/CG",
+"name": "剛果共和國",
+"file": "stickers/flags/CG.webp",
+"thumb": "stickers/flags/CG_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "CG"
+},
+{
+"id": "flags/CH",
+"name": "瑞士",
+"file": "stickers/flags/CH.webp",
+"thumb": "stickers/flags/CH_thumb.webp",
+"w": 600,
+"h": 600,
+"code": "CH"
+},
+{
+"id": "flags/CI",
+"name": "象牙海岸",
+"file": "stickers/flags/CI.webp",
+"thumb": "stickers/flags/CI_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "CI"
+},
+{
+"id": "flags/CK",
+"name": "庫克群島",
+"file": "stickers/flags/CK.webp",
+"thumb": "stickers/flags/CK_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "CK"
+},
+{
+"id": "flags/CL",
+"name": "智利",
+"file": "stickers/flags/CL.webp",
+"thumb": "stickers/flags/CL_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "CL"
+},
+{
+"id": "flags/CM",
+"name": "喀麥隆",
+"file": "stickers/flags/CM.webp",
+"thumb": "stickers/flags/CM_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "CM"
+},
+{
+"id": "flags/CO",
+"name": "哥倫比亞",
+"file": "stickers/flags/CO.webp",
+"thumb": "stickers/flags/CO_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "CO"
+},
+{
+"id": "flags/CR",
+"name": "哥斯大黎加",
+"file": "stickers/flags/CR.webp",
+"thumb": "stickers/flags/CR_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "CR"
+},
+{
+"id": "flags/CU",
+"name": "古巴",
+"file": "stickers/flags/CU.webp",
+"thumb": "stickers/flags/CU_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "CU"
+},
+{
+"id": "flags/CV",
+"name": "維德角",
+"file": "stickers/flags/CV.webp",
+"thumb": "stickers/flags/CV_thumb.webp",
+"w": 600,
+"h": 353,
+"code": "CV"
+},
+{
+"id": "flags/CW",
+"name": "庫拉索",
+"file": "stickers/flags/CW.webp",
+"thumb": "stickers/flags/CW_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "CW"
+},
+{
+"id": "flags/CX",
+"name": "聖誕島",
+"file": "stickers/flags/CX.webp",
+"thumb": "stickers/flags/CX_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "CX"
+},
+{
+"id": "flags/CY",
+"name": "塞普勒斯",
+"file": "stickers/flags/CY.webp",
+"thumb": "stickers/flags/CY_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "CY"
+},
+{
+"id": "flags/CZ",
+"name": "捷克",
+"file": "stickers/flags/CZ.webp",
+"thumb": "stickers/flags/CZ_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "CZ"
+},
+{
+"id": "flags/DJ",
+"name": "吉布地",
+"file": "stickers/flags/DJ.webp",
+"thumb": "stickers/flags/DJ_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "DJ"
+},
+{
+"id": "flags/DK",
+"name": "丹麥",
+"file": "stickers/flags/DK.webp",
+"thumb": "stickers/flags/DK_thumb.webp",
+"w": 600,
+"h": 454,
+"code": "DK"
+},
+{
+"id": "flags/DM",
+"name": "多米尼克",
+"file": "stickers/flags/DM.webp",
+"thumb": "stickers/flags/DM_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "DM"
+},
+{
+"id": "flags/DO",
+"name": "多明尼加",
+"file": "stickers/flags/DO.webp",
+"thumb": "stickers/flags/DO_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "DO"
+},
+{
+"id": "flags/DZ",
+"name": "阿爾及利亞",
+"file": "stickers/flags/DZ.webp",
+"thumb": "stickers/flags/DZ_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "DZ"
+},
+{
+"id": "flags/EC",
+"name": "厄瓜多",
+"file": "stickers/flags/EC.webp",
+"thumb": "stickers/flags/EC_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "EC"
+},
+{
+"id": "flags/EE",
+"name": "愛沙尼亞",
+"file": "stickers/flags/EE.webp",
+"thumb": "stickers/flags/EE_thumb.webp",
+"w": 600,
+"h": 382,
+"code": "EE"
+},
+{
+"id": "flags/EG",
+"name": "埃及",
+"file": "stickers/flags/EG.webp",
+"thumb": "stickers/flags/EG_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "EG"
+},
+{
+"id": "flags/EH",
+"name": "西撒哈拉",
+"file": "stickers/flags/EH.webp",
+"thumb": "stickers/flags/EH_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "EH"
+},
+{
+"id": "flags/ER",
+"name": "厄利垂亞",
+"file": "stickers/flags/ER.webp",
+"thumb": "stickers/flags/ER_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "ER"
+},
+{
+"id": "flags/ET",
+"name": "衣索比亞",
+"file": "stickers/flags/ET.webp",
+"thumb": "stickers/flags/ET_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "ET"
+},
+{
+"id": "flags/FI",
+"name": "芬蘭",
+"file": "stickers/flags/FI.webp",
+"thumb": "stickers/flags/FI_thumb.webp",
+"w": 600,
+"h": 367,
+"code": "FI"
+},
+{
+"id": "flags/FJ",
+"name": "斐濟",
+"file": "stickers/flags/FJ.webp",
+"thumb": "stickers/flags/FJ_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "FJ"
+},
+{
+"id": "flags/FK",
+"name": "福克蘭群島",
+"file": "stickers/flags/FK.webp",
+"thumb": "stickers/flags/FK_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "FK"
+},
+{
+"id": "flags/FM",
+"name": "密克羅尼西亞聯邦",
+"file": "stickers/flags/FM.webp",
+"thumb": "stickers/flags/FM_thumb.webp",
+"w": 600,
+"h": 316,
+"code": "FM"
+},
+{
+"id": "flags/FO",
+"name": "法羅群島",
+"file": "stickers/flags/FO.webp",
+"thumb": "stickers/flags/FO_thumb.webp",
+"w": 600,
+"h": 436,
+"code": "FO"
+},
+{
+"id": "flags/GA",
+"name": "加彭",
+"file": "stickers/flags/GA.webp",
+"thumb": "stickers/flags/GA_thumb.webp",
+"w": 600,
+"h": 450,
+"code": "GA"
+},
+{
+"id": "flags/GB-ENG",
+"name": "英格蘭",
+"file": "stickers/flags/GB-ENG.webp",
+"thumb": "stickers/flags/GB-ENG_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "GB-ENG"
+},
+{
+"id": "flags/GB-NIR",
+"name": "北愛爾蘭",
+"file": "stickers/flags/GB-NIR.webp",
+"thumb": "stickers/flags/GB-NIR_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "GB-NIR"
+},
+{
+"id": "flags/GB-SCT",
+"name": "蘇格蘭",
+"file": "stickers/flags/GB-SCT.webp",
+"thumb": "stickers/flags/GB-SCT_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "GB-SCT"
+},
+{
+"id": "flags/GB-WLS",
+"name": "威爾斯",
+"file": "stickers/flags/GB-WLS.webp",
+"thumb": "stickers/flags/GB-WLS_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "GB-WLS"
+},
+{
+"id": "flags/GD",
+"name": "格瑞那達",
+"file": "stickers/flags/GD.webp",
+"thumb": "stickers/flags/GD_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "GD"
+},
+{
+"id": "flags/GE",
+"name": "喬治亞",
+"file": "stickers/flags/GE.webp",
+"thumb": "stickers/flags/GE_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "GE"
+},
+{
+"id": "flags/GF",
+"name": "法屬蓋亞那",
+"file": "stickers/flags/GF.webp",
+"thumb": "stickers/flags/GF_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "GF"
+},
+{
+"id": "flags/GG",
+"name": "根西",
+"file": "stickers/flags/GG.webp",
+"thumb": "stickers/flags/GG_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "GG"
+},
+{
+"id": "flags/GH",
+"name": "迦納",
+"file": "stickers/flags/GH.webp",
+"thumb": "stickers/flags/GH_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "GH"
+},
+{
+"id": "flags/GI",
+"name": "直布羅陀",
+"file": "stickers/flags/GI.webp",
+"thumb": "stickers/flags/GI_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "GI"
+},
+{
+"id": "flags/GL",
+"name": "格陵蘭",
+"file": "stickers/flags/GL.webp",
+"thumb": "stickers/flags/GL_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "GL"
+},
+{
+"id": "flags/GM",
+"name": "甘比亞",
+"file": "stickers/flags/GM.webp",
+"thumb": "stickers/flags/GM_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "GM"
+},
+{
+"id": "flags/GN",
+"name": "幾內亞",
+"file": "stickers/flags/GN.webp",
+"thumb": "stickers/flags/GN_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "GN"
+},
+{
+"id": "flags/GP",
+"name": "瓜德羅普",
+"file": "stickers/flags/GP.webp",
+"thumb": "stickers/flags/GP_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "GP"
+},
+{
+"id": "flags/GQ",
+"name": "赤道幾內亞",
+"file": "stickers/flags/GQ.webp",
+"thumb": "stickers/flags/GQ_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "GQ"
+},
+{
+"id": "flags/GR",
+"name": "希臘",
+"file": "stickers/flags/GR.webp",
+"thumb": "stickers/flags/GR_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "GR"
+},
+{
+"id": "flags/GS",
+"name": "南喬治亞和南桑威奇群島",
+"file": "stickers/flags/GS.webp",
+"thumb": "stickers/flags/GS_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "GS"
+},
+{
+"id": "flags/GT",
+"name": "瓜地馬拉",
+"file": "stickers/flags/GT.webp",
+"thumb": "stickers/flags/GT_thumb.webp",
+"w": 600,
+"h": 375,
+"code": "GT"
+},
+{
+"id": "flags/GU",
+"name": "關島",
+"file": "stickers/flags/GU.webp",
+"thumb": "stickers/flags/GU_thumb.webp",
+"w": 600,
+"h": 322,
+"code": "GU"
+},
+{
+"id": "flags/GW",
+"name": "幾內亞比索",
+"file": "stickers/flags/GW.webp",
+"thumb": "stickers/flags/GW_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "GW"
+},
+{
+"id": "flags/GY",
+"name": "蓋亞那",
+"file": "stickers/flags/GY.webp",
+"thumb": "stickers/flags/GY_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "GY"
+},
+{
+"id": "flags/HM",
+"name": "赫德島和麥克唐納群島",
+"file": "stickers/flags/HM.webp",
+"thumb": "stickers/flags/HM_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "HM"
+},
+{
+"id": "flags/HN",
+"name": "宏都拉斯",
+"file": "stickers/flags/HN.webp",
+"thumb": "stickers/flags/HN_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "HN"
+},
+{
+"id": "flags/HR",
+"name": "克羅埃西亞",
+"file": "stickers/flags/HR.webp",
+"thumb": "stickers/flags/HR_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "HR"
+},
+{
+"id": "flags/HT",
+"name": "海地",
+"file": "stickers/flags/HT.webp",
+"thumb": "stickers/flags/HT_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "HT"
+},
+{
+"id": "flags/HU",
+"name": "匈牙利",
+"file": "stickers/flags/HU.webp",
+"thumb": "stickers/flags/HU_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "HU"
+},
+{
+"id": "flags/IE",
+"name": "愛爾蘭",
+"file": "stickers/flags/IE.webp",
+"thumb": "stickers/flags/IE_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "IE"
+},
+{
+"id": "flags/IL",
+"name": "以色列",
+"file": "stickers/flags/IL.webp",
+"thumb": "stickers/flags/IL_thumb.webp",
+"w": 600,
+"h": 436,
+"code": "IL"
+},
+{
+"id": "flags/IM",
+"name": "馬恩島",
+"file": "stickers/flags/IM.webp",
+"thumb": "stickers/flags/IM_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "IM"
+},
+{
+"id": "flags/IO",
+"name": "英屬印度洋領地",
+"file": "stickers/flags/IO.webp",
+"thumb": "stickers/flags/IO_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "IO"
+},
+{
+"id": "flags/IQ",
+"name": "伊拉克",
+"file": "stickers/flags/IQ.webp",
+"thumb": "stickers/flags/IQ_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "IQ"
+},
+{
+"id": "flags/IR",
+"name": "伊朗",
+"file": "stickers/flags/IR.webp",
+"thumb": "stickers/flags/IR_thumb.webp",
+"w": 600,
+"h": 343,
+"code": "IR"
+},
+{
+"id": "flags/IS",
+"name": "冰島",
+"file": "stickers/flags/IS.webp",
+"thumb": "stickers/flags/IS_thumb.webp",
+"w": 600,
+"h": 432,
+"code": "IS"
+},
+{
+"id": "flags/JE",
+"name": "澤西",
+"file": "stickers/flags/JE.webp",
+"thumb": "stickers/flags/JE_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "JE"
+},
+{
+"id": "flags/JM",
+"name": "牙買加",
+"file": "stickers/flags/JM.webp",
+"thumb": "stickers/flags/JM_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "JM"
+},
+{
+"id": "flags/JO",
+"name": "約旦",
+"file": "stickers/flags/JO.webp",
+"thumb": "stickers/flags/JO_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "JO"
+},
+{
+"id": "flags/KE",
+"name": "肯亞",
+"file": "stickers/flags/KE.webp",
+"thumb": "stickers/flags/KE_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "KE"
+},
+{
+"id": "flags/KG",
+"name": "吉爾吉斯",
+"file": "stickers/flags/KG.webp",
+"thumb": "stickers/flags/KG_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "KG"
+},
+{
+"id": "flags/KH",
+"name": "柬埔寨",
+"file": "stickers/flags/KH.webp",
+"thumb": "stickers/flags/KH_thumb.webp",
+"w": 600,
+"h": 384,
+"code": "KH"
+},
+{
+"id": "flags/KI",
+"name": "吉里巴斯",
+"file": "stickers/flags/KI.webp",
+"thumb": "stickers/flags/KI_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "KI"
+},
+{
+"id": "flags/KM",
+"name": "葛摩",
+"file": "stickers/flags/KM.webp",
+"thumb": "stickers/flags/KM_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "KM"
+},
+{
+"id": "flags/KN",
+"name": "聖克里斯多福及尼維斯",
+"file": "stickers/flags/KN.webp",
+"thumb": "stickers/flags/KN_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "KN"
+},
+{
+"id": "flags/KP",
+"name": "北韓",
+"file": "stickers/flags/KP.webp",
+"thumb": "stickers/flags/KP_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "KP"
+},
+{
+"id": "flags/KW",
+"name": "科威特",
+"file": "stickers/flags/KW.webp",
+"thumb": "stickers/flags/KW_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "KW"
+},
+{
+"id": "flags/KY",
+"name": "開曼群島",
+"file": "stickers/flags/KY.webp",
+"thumb": "stickers/flags/KY_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "KY"
+},
+{
+"id": "flags/KZ",
+"name": "哈薩克",
+"file": "stickers/flags/KZ.webp",
+"thumb": "stickers/flags/KZ_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "KZ"
+},
+{
+"id": "flags/LA",
+"name": "寮國",
+"file": "stickers/flags/LA.webp",
+"thumb": "stickers/flags/LA_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "LA"
+},
+{
+"id": "flags/LB",
+"name": "黎巴嫩",
+"file": "stickers/flags/LB.webp",
+"thumb": "stickers/flags/LB_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "LB"
+},
+{
+"id": "flags/LC",
+"name": "聖露西亞",
+"file": "stickers/flags/LC.webp",
+"thumb": "stickers/flags/LC_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "LC"
+},
+{
+"id": "flags/LI",
+"name": "列支敦斯登",
+"file": "stickers/flags/LI.webp",
+"thumb": "stickers/flags/LI_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "LI"
+},
+{
+"id": "flags/LK",
+"name": "斯里蘭卡",
+"file": "stickers/flags/LK.webp",
+"thumb": "stickers/flags/LK_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "LK"
+},
+{
+"id": "flags/LR",
+"name": "賴比瑞亞",
+"file": "stickers/flags/LR.webp",
+"thumb": "stickers/flags/LR_thumb.webp",
+"w": 600,
+"h": 316,
+"code": "LR"
+},
+{
+"id": "flags/LS",
+"name": "賴索托",
+"file": "stickers/flags/LS.webp",
+"thumb": "stickers/flags/LS_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "LS"
+},
+{
+"id": "flags/LT",
+"name": "立陶宛",
+"file": "stickers/flags/LT.webp",
+"thumb": "stickers/flags/LT_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "LT"
+},
+{
+"id": "flags/LU",
+"name": "盧森堡",
+"file": "stickers/flags/LU.webp",
+"thumb": "stickers/flags/LU_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "LU"
+},
+{
+"id": "flags/LV",
+"name": "拉脫維亞",
+"file": "stickers/flags/LV.webp",
+"thumb": "stickers/flags/LV_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "LV"
+},
+{
+"id": "flags/LY",
+"name": "利比亞",
+"file": "stickers/flags/LY.webp",
+"thumb": "stickers/flags/LY_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "LY"
+},
+{
+"id": "flags/MA",
+"name": "摩洛哥",
+"file": "stickers/flags/MA.webp",
+"thumb": "stickers/flags/MA_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "MA"
+},
+{
+"id": "flags/MC",
+"name": "摩納哥",
+"file": "stickers/flags/MC.webp",
+"thumb": "stickers/flags/MC_thumb.webp",
+"w": 600,
+"h": 480,
+"code": "MC"
+},
+{
+"id": "flags/MD",
+"name": "摩爾多瓦",
+"file": "stickers/flags/MD.webp",
+"thumb": "stickers/flags/MD_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "MD"
+},
+{
+"id": "flags/ME",
+"name": "蒙特內哥羅",
+"file": "stickers/flags/ME.webp",
+"thumb": "stickers/flags/ME_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "ME"
+},
+{
+"id": "flags/MF",
+"name": "法屬聖馬丁",
+"file": "stickers/flags/MF.webp",
+"thumb": "stickers/flags/MF_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "MF"
+},
+{
+"id": "flags/MG",
+"name": "馬達加斯加",
+"file": "stickers/flags/MG.webp",
+"thumb": "stickers/flags/MG_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "MG"
+},
+{
+"id": "flags/MH",
+"name": "馬紹爾群島",
+"file": "stickers/flags/MH.webp",
+"thumb": "stickers/flags/MH_thumb.webp",
+"w": 600,
+"h": 316,
+"code": "MH"
+},
+{
+"id": "flags/MK",
+"name": "北馬其頓",
+"file": "stickers/flags/MK.webp",
+"thumb": "stickers/flags/MK_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "MK"
+},
+{
+"id": "flags/ML",
+"name": "馬利",
+"file": "stickers/flags/ML.webp",
+"thumb": "stickers/flags/ML_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "ML"
+},
+{
+"id": "flags/MM",
+"name": "緬甸",
+"file": "stickers/flags/MM.webp",
+"thumb": "stickers/flags/MM_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "MM"
+},
+{
+"id": "flags/MN",
+"name": "蒙古",
+"file": "stickers/flags/MN.webp",
+"thumb": "stickers/flags/MN_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "MN"
+},
+{
+"id": "flags/MP",
+"name": "北馬利安納群島",
+"file": "stickers/flags/MP.webp",
+"thumb": "stickers/flags/MP_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "MP"
+},
+{
+"id": "flags/MQ",
+"name": "馬提尼克",
+"file": "stickers/flags/MQ.webp",
+"thumb": "stickers/flags/MQ_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "MQ"
+},
+{
+"id": "flags/MR",
+"name": "茅利塔尼亞",
+"file": "stickers/flags/MR.webp",
+"thumb": "stickers/flags/MR_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "MR"
+},
+{
+"id": "flags/MS",
+"name": "蒙特塞拉特",
+"file": "stickers/flags/MS.webp",
+"thumb": "stickers/flags/MS_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "MS"
+},
+{
+"id": "flags/MT",
+"name": "馬爾他",
+"file": "stickers/flags/MT.webp",
+"thumb": "stickers/flags/MT_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "MT"
+},
+{
+"id": "flags/MU",
+"name": "模里西斯",
+"file": "stickers/flags/MU.webp",
+"thumb": "stickers/flags/MU_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "MU"
+},
+{
+"id": "flags/MV",
+"name": "馬爾地夫",
+"file": "stickers/flags/MV.webp",
+"thumb": "stickers/flags/MV_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "MV"
+},
+{
+"id": "flags/MW",
+"name": "馬拉維",
+"file": "stickers/flags/MW.webp",
+"thumb": "stickers/flags/MW_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "MW"
+},
+{
+"id": "flags/MZ",
+"name": "莫三比克",
+"file": "stickers/flags/MZ.webp",
+"thumb": "stickers/flags/MZ_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "MZ"
+},
+{
+"id": "flags/NA",
+"name": "納米比亞",
+"file": "stickers/flags/NA.webp",
+"thumb": "stickers/flags/NA_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "NA"
+},
+{
+"id": "flags/NC",
+"name": "新喀里多尼亞",
+"file": "stickers/flags/NC.webp",
+"thumb": "stickers/flags/NC_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "NC"
+},
+{
+"id": "flags/NE",
+"name": "尼日",
+"file": "stickers/flags/NE.webp",
+"thumb": "stickers/flags/NE_thumb.webp",
+"w": 600,
+"h": 514,
+"code": "NE"
+},
+{
+"id": "flags/NF",
+"name": "諾福克島",
+"file": "stickers/flags/NF.webp",
+"thumb": "stickers/flags/NF_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "NF"
+},
+{
+"id": "flags/NG",
+"name": "奈及利亞",
+"file": "stickers/flags/NG.webp",
+"thumb": "stickers/flags/NG_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "NG"
+},
+{
+"id": "flags/NI",
+"name": "尼加拉瓜",
+"file": "stickers/flags/NI.webp",
+"thumb": "stickers/flags/NI_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "NI"
+},
+{
+"id": "flags/NL",
+"name": "荷蘭",
+"file": "stickers/flags/NL.webp",
+"thumb": "stickers/flags/NL_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "NL"
+},
+{
+"id": "flags/NO",
+"name": "挪威",
+"file": "stickers/flags/NO.webp",
+"thumb": "stickers/flags/NO_thumb.webp",
+"w": 600,
+"h": 436,
+"code": "NO"
+},
+{
+"id": "flags/NP",
+"name": "尼泊爾",
+"file": "stickers/flags/NP.webp",
+"thumb": "stickers/flags/NP_thumb.webp",
+"w": 600,
+"h": 731,
+"code": "NP"
+},
+{
+"id": "flags/NR",
+"name": "諾魯",
+"file": "stickers/flags/NR.webp",
+"thumb": "stickers/flags/NR_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "NR"
+},
+{
+"id": "flags/NU",
+"name": "紐埃",
+"file": "stickers/flags/NU.webp",
+"thumb": "stickers/flags/NU_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "NU"
+},
+{
+"id": "flags/OM",
+"name": "阿曼",
+"file": "stickers/flags/OM.webp",
+"thumb": "stickers/flags/OM_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "OM"
+},
+{
+"id": "flags/PA",
+"name": "巴拿馬",
+"file": "stickers/flags/PA.webp",
+"thumb": "stickers/flags/PA_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "PA"
+},
+{
+"id": "flags/PE",
+"name": "秘魯",
+"file": "stickers/flags/PE.webp",
+"thumb": "stickers/flags/PE_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "PE"
+},
+{
+"id": "flags/PF",
+"name": "法屬波利尼西亞",
+"file": "stickers/flags/PF.webp",
+"thumb": "stickers/flags/PF_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "PF"
+},
+{
+"id": "flags/PG",
+"name": "巴布亞紐幾內亞",
+"file": "stickers/flags/PG.webp",
+"thumb": "stickers/flags/PG_thumb.webp",
+"w": 600,
+"h": 450,
+"code": "PG"
+},
+{
+"id": "flags/PK",
+"name": "巴基斯坦",
+"file": "stickers/flags/PK.webp",
+"thumb": "stickers/flags/PK_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "PK"
+},
+{
+"id": "flags/PL",
+"name": "波蘭",
+"file": "stickers/flags/PL.webp",
+"thumb": "stickers/flags/PL_thumb.webp",
+"w": 600,
+"h": 375,
+"code": "PL"
+},
+{
+"id": "flags/PM",
+"name": "聖皮埃爾和密克隆",
+"file": "stickers/flags/PM.webp",
+"thumb": "stickers/flags/PM_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "PM"
+},
+{
+"id": "flags/PN",
+"name": "皮特凱恩群島",
+"file": "stickers/flags/PN.webp",
+"thumb": "stickers/flags/PN_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "PN"
+},
+{
+"id": "flags/PR",
+"name": "波多黎各",
+"file": "stickers/flags/PR.webp",
+"thumb": "stickers/flags/PR_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "PR"
+},
+{
+"id": "flags/PS",
+"name": "巴勒斯坦",
+"file": "stickers/flags/PS.webp",
+"thumb": "stickers/flags/PS_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "PS"
+},
+{
+"id": "flags/PT",
+"name": "葡萄牙",
+"file": "stickers/flags/PT.webp",
+"thumb": "stickers/flags/PT_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "PT"
+},
+{
+"id": "flags/PW",
+"name": "帛琉",
+"file": "stickers/flags/PW.webp",
+"thumb": "stickers/flags/PW_thumb.webp",
+"w": 600,
+"h": 375,
+"code": "PW"
+},
+{
+"id": "flags/PY",
+"name": "巴拉圭",
+"file": "stickers/flags/PY.webp",
+"thumb": "stickers/flags/PY_thumb.webp",
+"w": 600,
+"h": 330,
+"code": "PY"
+},
+{
+"id": "flags/QA",
+"name": "卡達",
+"file": "stickers/flags/QA.webp",
+"thumb": "stickers/flags/QA_thumb.webp",
+"w": 600,
+"h": 236,
+"code": "QA"
+},
+{
+"id": "flags/RE",
+"name": "留尼汪",
+"file": "stickers/flags/RE.webp",
+"thumb": "stickers/flags/RE_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "RE"
+},
+{
+"id": "flags/RO",
+"name": "羅馬尼亞",
+"file": "stickers/flags/RO.webp",
+"thumb": "stickers/flags/RO_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "RO"
+},
+{
+"id": "flags/RS",
+"name": "塞爾維亞",
+"file": "stickers/flags/RS.webp",
+"thumb": "stickers/flags/RS_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "RS"
+},
+{
+"id": "flags/RU",
+"name": "俄羅斯",
+"file": "stickers/flags/RU.webp",
+"thumb": "stickers/flags/RU_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "RU"
+},
+{
+"id": "flags/RW",
+"name": "盧安達",
+"file": "stickers/flags/RW.webp",
+"thumb": "stickers/flags/RW_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "RW"
+},
+{
+"id": "flags/SA",
+"name": "沙烏地阿拉伯",
+"file": "stickers/flags/SA.webp",
+"thumb": "stickers/flags/SA_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "SA"
+},
+{
+"id": "flags/SB",
+"name": "索羅門群島",
+"file": "stickers/flags/SB.webp",
+"thumb": "stickers/flags/SB_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "SB"
+},
+{
+"id": "flags/SC",
+"name": "塞席爾",
+"file": "stickers/flags/SC.webp",
+"thumb": "stickers/flags/SC_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "SC"
+},
+{
+"id": "flags/SD",
+"name": "蘇丹",
+"file": "stickers/flags/SD.webp",
+"thumb": "stickers/flags/SD_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "SD"
+},
+{
+"id": "flags/SE",
+"name": "瑞典",
+"file": "stickers/flags/SE.webp",
+"thumb": "stickers/flags/SE_thumb.webp",
+"w": 600,
+"h": 375,
+"code": "SE"
+},
+{
+"id": "flags/SH",
+"name": "聖赫勒拿、阿森松和特里斯坦-達庫尼亞",
+"file": "stickers/flags/SH.webp",
+"thumb": "stickers/flags/SH_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "SH"
+},
+{
+"id": "flags/SI",
+"name": "斯洛維尼亞",
+"file": "stickers/flags/SI.webp",
+"thumb": "stickers/flags/SI_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "SI"
+},
+{
+"id": "flags/SJ",
+"name": "斯瓦爾巴和揚馬延",
+"file": "stickers/flags/SJ.webp",
+"thumb": "stickers/flags/SJ_thumb.webp",
+"w": 600,
+"h": 436,
+"code": "SJ"
+},
+{
+"id": "flags/SK",
+"name": "斯洛伐克",
+"file": "stickers/flags/SK.webp",
+"thumb": "stickers/flags/SK_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "SK"
+},
+{
+"id": "flags/SL",
+"name": "獅子山",
+"file": "stickers/flags/SL.webp",
+"thumb": "stickers/flags/SL_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "SL"
+},
+{
+"id": "flags/SM",
+"name": "聖馬利諾",
+"file": "stickers/flags/SM.webp",
+"thumb": "stickers/flags/SM_thumb.webp",
+"w": 600,
+"h": 450,
+"code": "SM"
+},
+{
+"id": "flags/SN",
+"name": "塞內加爾",
+"file": "stickers/flags/SN.webp",
+"thumb": "stickers/flags/SN_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "SN"
+},
+{
+"id": "flags/SO",
+"name": "索馬利亞",
+"file": "stickers/flags/SO.webp",
+"thumb": "stickers/flags/SO_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "SO"
+},
+{
+"id": "flags/SR",
+"name": "蘇利南",
+"file": "stickers/flags/SR.webp",
+"thumb": "stickers/flags/SR_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "SR"
+},
+{
+"id": "flags/SS",
+"name": "南蘇丹",
+"file": "stickers/flags/SS.webp",
+"thumb": "stickers/flags/SS_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "SS"
+},
+{
+"id": "flags/ST",
+"name": "聖多美和普林西比",
+"file": "stickers/flags/ST.webp",
+"thumb": "stickers/flags/ST_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "ST"
+},
+{
+"id": "flags/SV",
+"name": "薩爾瓦多",
+"file": "stickers/flags/SV.webp",
+"thumb": "stickers/flags/SV_thumb.webp",
+"w": 600,
+"h": 338,
+"code": "SV"
+},
+{
+"id": "flags/SX",
+"name": "荷屬聖馬丁",
+"file": "stickers/flags/SX.webp",
+"thumb": "stickers/flags/SX_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "SX"
+},
+{
+"id": "flags/SY",
+"name": "敘利亞",
+"file": "stickers/flags/SY.webp",
+"thumb": "stickers/flags/SY_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "SY"
+},
+{
+"id": "flags/SZ",
+"name": "史瓦帝尼",
+"file": "stickers/flags/SZ.webp",
+"thumb": "stickers/flags/SZ_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "SZ"
+},
+{
+"id": "flags/TC",
+"name": "特克斯和凱科斯群島",
+"file": "stickers/flags/TC.webp",
+"thumb": "stickers/flags/TC_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "TC"
+},
+{
+"id": "flags/TD",
+"name": "查德",
+"file": "stickers/flags/TD.webp",
+"thumb": "stickers/flags/TD_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "TD"
+},
+{
+"id": "flags/TF",
+"name": "法屬南部領地",
+"file": "stickers/flags/TF.webp",
+"thumb": "stickers/flags/TF_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "TF"
+},
+{
+"id": "flags/TG",
+"name": "多哥",
+"file": "stickers/flags/TG.webp",
+"thumb": "stickers/flags/TG_thumb.webp",
+"w": 600,
+"h": 371,
+"code": "TG"
+},
+{
+"id": "flags/TJ",
+"name": "塔吉克",
+"file": "stickers/flags/TJ.webp",
+"thumb": "stickers/flags/TJ_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "TJ"
+},
+{
+"id": "flags/TK",
+"name": "托克勞",
+"file": "stickers/flags/TK.webp",
+"thumb": "stickers/flags/TK_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "TK"
+},
+{
+"id": "flags/TL",
+"name": "東帝汶",
+"file": "stickers/flags/TL.webp",
+"thumb": "stickers/flags/TL_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "TL"
+},
+{
+"id": "flags/TM",
+"name": "土庫曼",
+"file": "stickers/flags/TM.webp",
+"thumb": "stickers/flags/TM_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "TM"
+},
+{
+"id": "flags/TN",
+"name": "突尼西亞",
+"file": "stickers/flags/TN.webp",
+"thumb": "stickers/flags/TN_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "TN"
+},
+{
+"id": "flags/TO",
+"name": "東加",
+"file": "stickers/flags/TO.webp",
+"thumb": "stickers/flags/TO_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "TO"
+},
+{
+"id": "flags/TR",
+"name": "土耳其",
+"file": "stickers/flags/TR.webp",
+"thumb": "stickers/flags/TR_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "TR"
+},
+{
+"id": "flags/TT",
+"name": "千里達及托巴哥",
+"file": "stickers/flags/TT.webp",
+"thumb": "stickers/flags/TT_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "TT"
+},
+{
+"id": "flags/TV",
+"name": "吐瓦魯",
+"file": "stickers/flags/TV.webp",
+"thumb": "stickers/flags/TV_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "TV"
+},
+{
+"id": "flags/TZ",
+"name": "坦尚尼亞",
+"file": "stickers/flags/TZ.webp",
+"thumb": "stickers/flags/TZ_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "TZ"
+},
+{
+"id": "flags/UA",
+"name": "烏克蘭",
+"file": "stickers/flags/UA.webp",
+"thumb": "stickers/flags/UA_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "UA"
+},
+{
+"id": "flags/UG",
+"name": "烏干達",
+"file": "stickers/flags/UG.webp",
+"thumb": "stickers/flags/UG_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "UG"
+},
+{
+"id": "flags/UM",
+"name": "美國本土外小島嶼",
+"file": "stickers/flags/UM.webp",
+"thumb": "stickers/flags/UM_thumb.webp",
+"w": 600,
+"h": 316,
+"code": "UM"
+},
+{
+"id": "flags/UY",
+"name": "烏拉圭",
+"file": "stickers/flags/UY.webp",
+"thumb": "stickers/flags/UY_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "UY"
+},
+{
+"id": "flags/UZ",
+"name": "烏茲別克",
+"file": "stickers/flags/UZ.webp",
+"thumb": "stickers/flags/UZ_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "UZ"
+},
+{
+"id": "flags/VA",
+"name": "梵蒂岡",
+"file": "stickers/flags/VA.webp",
+"thumb": "stickers/flags/VA_thumb.webp",
+"w": 600,
+"h": 600,
+"code": "VA"
+},
+{
+"id": "flags/VC",
+"name": "聖文森及格瑞那丁",
+"file": "stickers/flags/VC.webp",
+"thumb": "stickers/flags/VC_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "VC"
+},
+{
+"id": "flags/VE",
+"name": "委內瑞拉",
+"file": "stickers/flags/VE.webp",
+"thumb": "stickers/flags/VE_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "VE"
+},
+{
+"id": "flags/VG",
+"name": "英屬維爾京群島",
+"file": "stickers/flags/VG.webp",
+"thumb": "stickers/flags/VG_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "VG"
+},
+{
+"id": "flags/VI",
+"name": "美屬維京群島",
+"file": "stickers/flags/VI.webp",
+"thumb": "stickers/flags/VI_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "VI"
+},
+{
+"id": "flags/VU",
+"name": "萬那杜",
+"file": "stickers/flags/VU.webp",
+"thumb": "stickers/flags/VU_thumb.webp",
+"w": 600,
+"h": 360,
+"code": "VU"
+},
+{
+"id": "flags/WF",
+"name": "瓦利斯和富圖納",
+"file": "stickers/flags/WF.webp",
+"thumb": "stickers/flags/WF_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "WF"
+},
+{
+"id": "flags/WS",
+"name": "薩摩亞",
+"file": "stickers/flags/WS.webp",
+"thumb": "stickers/flags/WS_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "WS"
+},
+{
+"id": "flags/XK",
+"name": "科索沃",
+"file": "stickers/flags/XK.webp",
+"thumb": "stickers/flags/XK_thumb.webp",
+"w": 600,
+"h": 428,
+"code": "XK"
+},
+{
+"id": "flags/YE",
+"name": "葉門",
+"file": "stickers/flags/YE.webp",
+"thumb": "stickers/flags/YE_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "YE"
+},
+{
+"id": "flags/YT",
+"name": "馬約特",
+"file": "stickers/flags/YT.webp",
+"thumb": "stickers/flags/YT_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "YT"
+},
+{
+"id": "flags/ZA",
+"name": "南非",
+"file": "stickers/flags/ZA.webp",
+"thumb": "stickers/flags/ZA_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "ZA"
+},
+{
+"id": "flags/ZM",
+"name": "尚比亞",
+"file": "stickers/flags/ZM.webp",
+"thumb": "stickers/flags/ZM_thumb.webp",
+"w": 600,
+"h": 400,
+"code": "ZM"
+},
+{
+"id": "flags/ZW",
+"name": "辛巴威",
+"file": "stickers/flags/ZW.webp",
+"thumb": "stickers/flags/ZW_thumb.webp",
+"w": 600,
+"h": 300,
+"code": "ZW"
+}
+]
+}
+]
+}

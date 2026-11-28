@@ -1,0 +1,231 @@
+package com.meikou.live
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.min
+
+/** 圖層種類 */
+enum class LayerKind(val label: String) {
+  IMAGE("圖片"), STICKER("貼圖"), TEXT("姓名標"), LOGO("Logo"), VIDEO("影片"), MUSIC("音樂");
+
+  /** 會畫在畫面上的種類（音樂沒有畫面） */
+  val visual get() = this != MUSIC
+  /** 有聲音、會播放的種類 */
+  val media get() = this == VIDEO || this == MUSIC
+}
+
+/**
+ * 圖層在輸出畫面上的位置：都是 0–1 的比例。
+ * x、y 是左上角，w 是寬度；高度由圖片比例和畫面比例算出來（不會變形）。
+ */
+data class Placement(val x: Float, val y: Float, val w: Float)
+
+/** 下標（姓名標）樣式 */
+enum class LtStyle(val label: String) {
+  CLASSIC("經典"), NEWS("新聞"), BRAND("品牌綠"), MINIMAL("極簡"), GOLD("金色"), PILL("膠囊"), PLAIN("純文字"),
+}
+
+/** 下標內容；mainColor／subColor 為 null 時用樣式預設的顏色 */
+data class LowerThird(
+  val title: String,
+  val subtitle: String,
+  val style: LtStyle = LtStyle.CLASSIC,
+  val mainColor: Int? = null,
+  val subColor: Int? = null,
+)
+
+data class Layer(
+  val id: String,
+  val kind: LayerKind,
+  val name: String,
+  val visible: Boolean = true,
+  /** 圖片／GIF：APP 資料夾裡的檔案路徑；貼圖：asset:路徑；Logo：res:logo；影片／音樂：content:// 網址 */
+  val source: String = "",
+  val gif: Boolean = false,
+  /** 來源的像素寬高（文字圖層在畫的時候才知道，存 0） */
+  val srcW: Int = 0,
+  val srcH: Int = 0,
+  /** 橫式、直式各自記住位置；null＝還沒調整過，用自動擺放 */
+  val land: Placement? = null,
+  val port: Placement? = null,
+  val text: LowerThird? = null,
+  /** 影片／音樂：循環播放；不循環的播完會自動隱藏 */
+  val loop: Boolean = false,
+  /** 影片／音樂的音量 0–1 */
+  val volume: Float = 1f,
+  /** 影片上下翻轉（少數手機影片畫面會顛倒時用） */
+  val flipV: Boolean = false,
+) {
+  fun placement(portrait: Boolean): Placement? = if (portrait) port else land
+  fun withPlacement(portrait: Boolean, p: Placement?) = if (portrait) copy(port = p) else copy(land = p)
+}
+
+/** 圖層擺放的計算（純函式，方便測試） */
+object Fit {
+  /** 圖片比例和畫面比例差不到 3% 就當成一樣，直接滿版 */
+  private const val SAME_ASPECT = 0.03f
+
+  /** 高度比例：圖片高（像素）/ 畫面高（像素） */
+  fun heightOf(w: Float, srcW: Int, srcH: Int, outW: Int, outH: Int): Float {
+    if (srcW <= 0 || srcH <= 0) return w
+    val frameAspect = outW.toFloat() / outH
+    val imgAspect = srcW.toFloat() / srcH
+    return w * frameAspect / imgAspect
+  }
+
+  /** 以 1080p 為基準的畫面寬度（直式 1080、橫式 1920），讓為 1080p 做的圖在 720p／4K 一樣大小 */
+  fun basisWidth(portrait: Boolean) = if (portrait) 1080f else 1920f
+
+  /**
+   * 自動擺放：
+   * - 跟畫面同比例（例如 16:9 直播放 1920×1080 的圖）→ 滿版
+   * - 圖片／影片 → 照原始像素大小（以 1080p 為基準），放不下就縮到剛好放進畫面，置中
+   * - 姓名標 → 左下；Logo → 右上；貼圖 → 中間，約畫面 1/4 寬
+   */
+  fun auto(kind: LayerKind, srcW: Int, srcH: Int, outW: Int, outH: Int): Placement {
+    val portrait = outH > outW
+    if (srcW <= 0 || srcH <= 0) return Placement(0.3f, 0.3f, 0.4f)
+    fun h(w: Float) = heightOf(w, srcW, srcH, outW, outH)
+    return when (kind) {
+      LayerKind.TEXT -> {
+        val w = min(srcW / basisWidth(portrait), 0.92f)
+        val mx = 0.04f
+        val bottom = if (portrait) 0.13f else 0.07f
+        Placement(mx, (1f - h(w) - bottom).coerceAtLeast(0f), w)
+      }
+      LayerKind.LOGO -> {
+        val w = if (portrait) 0.16f else 0.09f
+        val mx = 0.035f
+        val my = mx * outW / outH
+        Placement(1f - w - mx, my + if (portrait) 0.03f else 0f, w)
+      }
+      LayerKind.STICKER -> centered(if (portrait) 0.42f else 0.24f, ::h)
+      LayerKind.IMAGE, LayerKind.VIDEO, LayerKind.MUSIC -> {
+        val frameAspect = outW.toFloat() / outH
+        val imgAspect = srcW.toFloat() / srcH
+        if (abs(imgAspect / frameAspect - 1f) < SAME_ASPECT) return Placement(0f, 0f, 1f)
+        var w = srcW / basisWidth(portrait)
+        if (w > 1f) w = 1f
+        if (h(w) > 1f) w /= h(w)
+        centered(w, ::h)
+      }
+    }
+  }
+
+  /** 滿版：塞滿整個畫面寬或高（比例不同時置中，不裁切） */
+  fun fill(srcW: Int, srcH: Int, outW: Int, outH: Int): Placement {
+    var w = 1f
+    val h = heightOf(w, srcW, srcH, outW, outH)
+    if (h > 1f) w /= h
+    return centered(w) { heightOf(it, srcW, srcH, outW, outH) }
+  }
+
+  fun center(p: Placement, srcW: Int, srcH: Int, outW: Int, outH: Int): Placement =
+    centered(p.w) { heightOf(it, srcW, srcH, outW, outH) }
+
+  private fun centered(w: Float, h: (Float) -> Float) = Placement((1f - w) / 2f, (1f - h(w)) / 2f, w)
+
+  /** 拖曳或縮放後：寬度 2%–300%，位置至少留 4% 在畫面裡，免得拉不回來 */
+  fun clamp(p: Placement, hFrac: Float): Placement {
+    val w = p.w.coerceIn(0.02f, 3f)
+    val keepX = min(0.04f, w)
+    val keepY = min(0.04f, hFrac)
+    return Placement(p.x.coerceIn(keepX - w, 1f - keepX), p.y.coerceIn(keepY - hFrac, 1f - keepY), w)
+  }
+}
+
+/** 圖層清單存在 SharedPreferences（JSON），檔案在 APP 資料夾 layers/ */
+class LayerStore(context: Context) {
+  private val prefs = context.getSharedPreferences("meikou_layers", Context.MODE_PRIVATE)
+
+  fun load(): List<Layer> = runCatching { fromJson(prefs.getString("layers", "[]") ?: "[]") }.getOrDefault(emptyList())
+
+  fun save(list: List<Layer>) = prefs.edit().putString("layers", toJson(list)).apply()
+
+  companion object {
+    fun toJson(list: List<Layer>): String {
+      val arr = JSONArray()
+      list.forEach { l ->
+        val o = JSONObject().put("id", l.id).put("kind", l.kind.name).put("name", l.name).put("visible", l.visible)
+          .put("source", l.source).put("gif", l.gif).put("w", l.srcW).put("h", l.srcH)
+          .put("loop", l.loop).put("volume", l.volume.toDouble()).put("flipV", l.flipV)
+        l.land?.let { o.put("land", place(it)) }
+        l.port?.let { o.put("port", place(it)) }
+        l.text?.let { t ->
+          val to = JSONObject().put("title", t.title).put("subtitle", t.subtitle).put("style", t.style.name)
+          t.mainColor?.let { to.put("main", it) }
+          t.subColor?.let { to.put("sub", it) }
+          o.put("text", to)
+        }
+        arr.put(o)
+      }
+      return arr.toString()
+    }
+
+    fun fromJson(s: String): List<Layer> {
+      val arr = JSONArray(s)
+      return (0 until arr.length()).mapNotNull { i ->
+        runCatching {
+          val o = arr.getJSONObject(i)
+          val t = o.optJSONObject("text")
+          Layer(
+            id = o.getString("id"),
+            kind = LayerKind.valueOf(o.getString("kind")),
+            name = o.optString("name"),
+            visible = o.optBoolean("visible", true),
+            source = o.optString("source"),
+            gif = o.optBoolean("gif"),
+            srcW = o.optInt("w"),
+            srcH = o.optInt("h"),
+            land = o.optJSONObject("land")?.let(::unplace),
+            port = o.optJSONObject("port")?.let(::unplace),
+            text = t?.let {
+              LowerThird(
+                it.optString("title"), it.optString("subtitle"),
+                runCatching { LtStyle.valueOf(it.optString("style")) }.getOrDefault(LtStyle.CLASSIC),
+                if (it.has("main")) it.getInt("main") else null,
+                if (it.has("sub")) it.getInt("sub") else null,
+              )
+            },
+            loop = o.optBoolean("loop"),
+            volume = o.optDouble("volume", 1.0).toFloat(),
+            flipV = o.optBoolean("flipV"),
+          )
+        }.getOrNull()
+      }
+    }
+
+    private fun place(p: Placement) = JSONObject().put("x", p.x.toDouble()).put("y", p.y.toDouble()).put("w", p.w.toDouble())
+    private fun unplace(o: JSONObject) = Placement(o.getDouble("x").toFloat(), o.getDouble("y").toFloat(), o.getDouble("w").toFloat())
+  }
+}
+
+/** 內建貼圖目錄（assets/stickers/index.json） */
+data class StickerItem(val id: String, val name: String, val file: String, val thumb: String, val gif: Boolean, val w: Int, val h: Int, val code: String)
+data class StickerCategory(val id: String, val name: String, val items: List<StickerItem>)
+
+object StickerCatalog {
+  @Volatile private var cache: List<StickerCategory>? = null
+
+  fun load(context: Context): List<StickerCategory> = cache ?: synchronized(this) {
+    cache ?: runCatching {
+      val json = context.assets.open("stickers/index.json").bufferedReader().use { it.readText() }
+      parse(json)
+    }.getOrDefault(emptyList()).also { cache = it }
+  }
+
+  fun parse(json: String): List<StickerCategory> {
+    val cats = JSONObject(json).getJSONArray("categories")
+    return (0 until cats.length()).map { i ->
+      val c = cats.getJSONObject(i)
+      val items = c.getJSONArray("items")
+      StickerCategory(c.getString("id"), c.getString("name"), (0 until items.length()).map { j ->
+        val o = items.getJSONObject(j)
+        StickerItem(o.getString("id"), o.getString("name"), o.getString("file"), o.optString("thumb", o.getString("file")),
+          o.optBoolean("gif"), o.optInt("w"), o.optInt("h"), o.optString("code"))
+      })
+    }
+  }
+}

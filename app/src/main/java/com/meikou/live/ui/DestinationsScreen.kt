@@ -132,14 +132,23 @@ fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> U
       SectionLabel(if (busy) "畫質（直播或錄影中無法修改）" else "畫質")
       Card {
         val q = c.quality
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val can4K = remember(q.fps) { com.meikou.live.Capabilities.supports4K(ctx, q.fps) }
         SettingRow("解析度") {
-          Segmented(listOf(Resolution.HD to "720p", Resolution.FHD to "1080p"), q.resolution, !busy) {
-            c.updateQuality(q.copy(resolution = it))
+          Segmented(listOf(Resolution.HD to "720p", Resolution.FHD to "1080p", Resolution.UHD to "4K"), q.resolution, !busy) {
+            when {
+              it == Resolution.UHD && !can4K -> c.message = if (q.fps >= 60) "這支手機不支援 4K 60fps，可以改 30fps 再試" else "這支手機的相機或編碼器不支援 4K"
+              else -> c.updateQuality(q.copy(resolution = it))
+            }
           }
         }
         Divider()
         SettingRow("影格率") {
-          Segmented(listOf(30 to "30 fps", 60 to "60 fps"), q.fps, !busy) { c.updateQuality(q.copy(fps = it)) }
+          Segmented(listOf(30 to "30 fps", 60 to "60 fps"), q.fps, !busy) {
+            if (q.resolution == Resolution.UHD && !com.meikou.live.Capabilities.supports4K(ctx, it)) {
+              c.message = "這支手機不支援 4K ${it}fps"
+            } else c.updateQuality(q.copy(fps = it))
+          }
         }
         Divider()
         SettingRow("輸出方向") {
@@ -159,7 +168,9 @@ fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> U
             OrientationMode.AUTO -> "「自動」會跟著手機拿的方向，開始直播或錄影後就鎖定，中途轉手機也不會變。"
             OrientationMode.PORTRAIT -> "已固定直式，APP 畫面也會固定直拿。"
             OrientationMode.LANDSCAPE -> "已固定橫式，APP 畫面也會固定橫拿。"
-          },
+          } + if (c.quality.resolution == Resolution.UHD) {
+            "\n4K 只能推 YouTube、自訂伺服器或錄影（Facebook、Twitch 最高 1080p）。上傳要穩定 20 Mbps 以上，網路不夠會自動降位元率；手機會比較燙，建議接電源、拿掉手機殼。"
+          } else "",
         color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, start = 2.dp),
       )
 

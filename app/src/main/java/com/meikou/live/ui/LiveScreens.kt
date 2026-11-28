@@ -76,7 +76,7 @@ private val Amber = Color(0xFFF2A33A)
 // ---------------- 直播中 ----------------
 
 @Composable
-fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: () -> Unit, onEnd: () -> Unit) {
+fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: (EffectsTab) -> Unit, onEnd: () -> Unit) {
   val header: @Composable () -> Unit = {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -97,7 +97,8 @@ fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: () -> Unit, 
   if (!landscape) {
     Box(Modifier.fillMaxSize()) {
       Box(Modifier.padding(16.dp)) { header() }
-      Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+      Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        ZoomChips(c, Modifier.padding(bottom = 10.dp))
         if (showChat) ChatPanel(c, Modifier.padding(start = 12.dp, end = 72.dp, bottom = 10.dp).fillMaxWidth())
         Row(
           Modifier.fillMaxWidth()
@@ -116,6 +117,7 @@ fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: () -> Unit, 
       // 右側五個按鈕：放不下文字時只顯示圖示
       val labels = maxHeight >= labeledColumnHeight(5, 6.dp, extra = 24.dp)
       Box(Modifier.padding(16.dp)) { header() }
+      ZoomChips(c, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp, end = 92.dp))
       if (showChat) {
         ChatPanel(c, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp).widthIn(max = 340.dp))
       }
@@ -186,15 +188,15 @@ private fun ChatBubble(m: ChatMessage) {
 }
 
 @Composable
-private fun LiveTools(c: StreamController, onEffects: () -> Unit, labels: Boolean = true) {
+private fun LiveTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labels: Boolean = true) {
   LabeledIcon(
     if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
     if (c.micMuted) "已靜音" else "麥克風", c::toggleMic,
     bg = if (c.micMuted) C.Red else C.Surface2, showLabel = labels,
   )
   LabeledIcon(R.drawable.ic_flip, "翻轉", c::switchCamera, bg = C.Surface2, showLabel = labels)
-  LabeledIcon(R.drawable.ic_sparkle, "美顏", onEffects, bg = C.Surface2, showLabel = labels)
-  LabeledIcon(R.drawable.ic_layers, "疊加", onEffects, bg = C.Surface2, showLabel = labels)
+  LabeledIcon(R.drawable.ic_sparkle, "美顏", { onEffects(EffectsTab.BEAUTY) }, bg = C.Surface2, showLabel = labels)
+  LabeledIcon(R.drawable.ic_layers, "圖層", { onEffects(EffectsTab.LAYERS) }, bg = C.Surface2, showLabel = labels)
 }
 
 @Composable

@@ -43,6 +43,7 @@ data class Destination(
 enum class Resolution(val label: String, val long: Int, val short: Int) {
   HD("720p", 1280, 720),
   FHD("1080p", 1920, 1080),
+  UHD("4K", 3840, 2160),
 }
 
 /** 輸出方向：自動＝跟著手機拿的方向（開播後鎖定） */
@@ -64,6 +65,8 @@ data class Quality(
     get() = when (resolution) {
       Resolution.HD -> if (fps >= 60) 3_500_000 else 2_500_000
       Resolution.FHD -> if (fps >= 60) 6_000_000 else 4_500_000
+      // YouTube 建議 4K30 約 30 Mbps、4K60 約 35 Mbps；手機上傳很難撐住，上限抓 20／30，網路不夠會自動往下調
+      Resolution.UHD -> if (fps >= 60) 30_000_000 else 20_000_000
     }
 
   val summary get() = "${resolution.label} ${fps}fps"

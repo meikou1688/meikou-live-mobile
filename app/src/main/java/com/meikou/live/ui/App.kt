@@ -3,6 +3,7 @@ package com.meikou.live.ui
 import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
@@ -50,7 +51,7 @@ import kotlinx.coroutines.delay
 
 enum class Mode(val label: String) { REC("錄影"), LIVE("直播"), CAM("導播機") }
 enum class Sheet { NONE, EFFECTS, DESTINATIONS, CAMERA }
-enum class EffectsTab(val label: String) { BEAUTY("美顏"), FILTER("濾鏡"), TEXT("文字"), IMAGE("圖片") }
+enum class EffectsTab(val label: String) { BEAUTY("美顏"), FILTER("濾鏡"), TEXT("文字"), LAYERS("圖層") }
 
 @Composable
 fun MeikouApp(
@@ -64,6 +65,8 @@ fun MeikouApp(
   var tab by remember { mutableStateOf(EffectsTab.BEAUTY) }
   var confirmEnd by remember { mutableStateOf(false) }
   var dimmed by remember { mutableStateOf(false) }
+  /** 正在調整位置的圖層 */
+  var editingLayer by remember { mutableStateOf<String?>(null) }
   val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
   val streaming = c.link != LinkState.IDLE
 
@@ -85,6 +88,7 @@ fun MeikouApp(
   }
   LaunchedEffect(streaming) { if (!streaming) dimmed = false }
 
+  BackHandler(enabled = editingLayer != null) { editingLayer = null }
   BackHandler(enabled = sheet != Sheet.NONE) { sheet = Sheet.NONE }
   BackHandler(enabled = sheet == Sheet.NONE && streaming) { confirmEnd = true }
 
@@ -93,7 +97,9 @@ fun MeikouApp(
   Box(Modifier.fillMaxSize().background(Color.Black)) {
     CameraPreview(c, Modifier.fillMaxSize())
 
-    if (!streaming) {
+    if (editingLayer != null) {
+      LayerEditOverlay(c, editingLayer!!, onDone = { editingLayer = null; sheet = Sheet.EFFECTS; tab = EffectsTab.LAYERS })
+    } else if (!streaming) {
       // 待機畫面自己處理安全區域，讓控制面板能貼齊螢幕邊緣
       StudioOverlay(
         c, mode, landscape,
@@ -108,13 +114,14 @@ fun MeikouApp(
         if (c.target == Target.CAMERA) {
           CameraLiveOverlay(c, landscape, onSettings = { sheet = Sheet.CAMERA }, onDim = { dimmed = true })
         } else {
-          LiveOverlay(c, landscape, onEffects = { openEffects(EffectsTab.BEAUTY) }, onEnd = { confirmEnd = true })
+          LiveOverlay(c, landscape, onEffects = openEffects, onEnd = { confirmEnd = true })
         }
       }
     }
 
     when (sheet) {
-      Sheet.EFFECTS -> EffectsSheet(c, landscape, tab, onTab = { tab = it }, onClose = { sheet = Sheet.NONE })
+      Sheet.EFFECTS -> if (editingLayer == null) EffectsSheet(c, landscape, tab, onTab = { tab = it }, onClose = { sheet = Sheet.NONE },
+        onEditLayer = { editingLayer = it; sheet = Sheet.NONE })
       Sheet.DESTINATIONS -> DestinationsScreen(c, landscape, onClose = { sheet = Sheet.NONE })
       Sheet.CAMERA -> CameraLinkSheet(c, landscape, onClose = { sheet = Sheet.NONE }, onEnd = { confirmEnd = true })
       Sheet.NONE -> Unit
@@ -167,8 +174,19 @@ private fun CameraPreview(c: StreamController, modifier: Modifier) {
             c.previewResized(width, height)
           override fun surfaceDestroyed(holder: SurfaceHolder) = c.detachPreview()
         })
+        // 兩指縮放＝變焦（會換到超廣角或長焦鏡頭，看手機支援）；單指點一下＝對焦
+        var scaled = false
+        val scaler = ScaleGestureDetector(ctx, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+          override fun onScale(d: ScaleGestureDetector): Boolean {
+            scaled = true
+            c.zoomTo(c.zoom * d.scaleFactor)
+            return true
+          }
+        })
         setOnTouchListener { v, e ->
-          if (e.action == MotionEvent.ACTION_UP) c.tapToFocus(v, e)
+          scaler.onTouchEvent(e)
+          if (e.actionMasked == MotionEvent.ACTION_DOWN) scaled = false
+          if (e.actionMasked == MotionEvent.ACTION_UP && !scaled) c.tapToFocus(v, e)
           true
         }
       }
