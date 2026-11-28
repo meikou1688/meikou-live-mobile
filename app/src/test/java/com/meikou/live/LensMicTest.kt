@@ -8,12 +8,22 @@ import org.junit.Test
 class LensMicTest {
   @Test fun threeLensPhone() {
     // 超廣角 0.6、主鏡頭、3 倍長焦都在同一個邏輯相機裡（Pixel、Galaxy 常見）
-    val s = Lens.stops(0.6f, 30f, listOf(0.6f, 3f), emptyList())
+    val s = Lens.stops(0.6f, 30f, listOf(LensInfo(0.6f, "2"), LensInfo(3f, "3")), emptyList())
     assertEquals(listOf(0.6f, 1f, 2f, 3f, 10f), s.map { it.value })
     assertEquals(listOf(true, true, false, true, false), s.map { it.physical })
     assertEquals("長焦", s.first { it.value == 3f }.label)
     assertTrue(Lens.isPhysical(3.1f, s))
     assertFalse(Lens.isPhysical(2f, s))
+  }
+
+  @Test fun vivoX300UltraReport() {
+    // 實測：相機 0 是多鏡頭組合，主鏡頭 35mm、超廣角 13mm（相機 4）、長焦 85mm（相機 5），變焦 0.6–10x
+    val s = Lens.stops(0.6f, 10f, listOf(LensInfo(13f / 35f, "4"), LensInfo(85f / 35f, "5")), emptyList())
+    assertEquals(listOf(0.35f, 0.6f, 1f, 2.4f, 10f), s.map { it.value })
+    assertEquals("4", s[0].physicalId)                 // 0.35≈13mm：直接用實體超廣角，不被裁切
+    assertEquals(null, s[1].physicalId)                 // 0.6：變焦裁切過的超廣角
+    assertTrue(s[3].physical)                           // 2.4≈85mm：實體長焦
+    assertFalse(s[4].physical)                          // 10：數位
   }
 
   @Test fun mainLensOnlyIsAllDigitalExceptOneX() {

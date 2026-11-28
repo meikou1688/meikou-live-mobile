@@ -50,6 +50,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
+import kotlin.math.roundToInt
 
 enum class LinkState { IDLE, CONNECTING, LIVE, RETRYING }
 enum class Target { NONE, PLATFORM, CAMERA }
@@ -83,6 +84,10 @@ class StreamController(private val app: Context) {
   var zoomStops by mutableStateOf<List<ZoomStop>>(emptyList()); private set
   /** 正在用「分開列的鏡頭」時是那顆的相機 ID，否則 null */
   var separateLens by mutableStateOf<String?>(null); private set
+  /** 直接用某顆實體鏡頭（超廣角全幅）時是它的 ID */
+  var physicalLens by mutableStateOf<String?>(null); private set
+  /** 主鏡頭等效焦距（mm），顯示用 */
+  var mainMm by mutableStateOf<Int?>(null); private set
   /** 畫面上的圖層快捷列是否展開 */
   var stripOpen by mutableStateOf(true)
   /** 文字分頁正在編輯的姓名標（null＝新增） */
@@ -531,6 +536,8 @@ class StreamController(private val app: Context) {
       aeAfLocked = false
       zoom = 1f
       separateLens = null
+      if (physicalLens != null && Build.VERSION.SDK_INT >= 28) runCatching { it.openPhysicalCamera(null) }
+      physicalLens = null
       refreshZoomSoon()
     }
   }
@@ -561,7 +568,7 @@ class StreamController(private val app: Context) {
   }
 
   private var mainBackId: String? = null
-  private var lensCache: Pair<List<Float>, List<LensInfo>>? = null
+  private var lensCache: Pair<List<LensInfo>, List<LensInfo>>? = null
 
   private fun refreshZoom() {
     val cam = stream.videoSource as? Camera2Source ?: return
@@ -570,28 +577,33 @@ class StreamController(private val app: Context) {
       zoomMin = r.lower; zoomMax = r.upper
       zoom = cam.getZoom()
       val back = cam.getCameraFacing() == CameraHelper.Facing.BACK
-      if (back && separateLens == null) {
+      if (back && separateLens == null && physicalLens == null) {
         val id = cam.getCurrentCameraId()
-        if (mainBackId != id || lensCache == null) { mainBackId = id; lensCache = Lens.probe(app, id) }
+        if (mainBackId != id || lensCache == null) { mainBackId = id; lensCache = Lens.probe(app, id); mainMm = Lens.mainMm(app, id) }
       }
       zoomStops = if (back) {
-        val (phys, sep) = lensCache ?: (emptyList<Float>() to emptyList())
+        val (phys, sep) = lensCache ?: (emptyList<LensInfo>() to emptyList())
         // 用分開的鏡頭時，範圍要用主鏡頭的（記住的）
-        if (separateLens == null) Lens.stops(zoomMin, zoomMax, phys, sep) else zoomStops
+        if (separateLens == null && physicalLens == null) Lens.stops(zoomMin, zoomMax, phys, sep) else zoomStops
       } else Lens.stops(zoomMin, zoomMax, emptyList(), emptyList())
     }
   }
 
   /** 畫面上顯示的倍率（用分開的鏡頭時要乘上那顆的倍率） */
   val displayZoom: Float
-    get() = separateLens?.let { id -> (zoomStops.firstOrNull { it.cameraId == id }?.value ?: 1f) * zoom } ?: zoom
+    get() = physicalLens?.let { id -> (zoomStops.firstOrNull { it.physicalId == id }?.value ?: 1f) * zoom }
+      ?: separateLens?.let { id -> (zoomStops.firstOrNull { it.cameraId == id }?.value ?: 1f) * zoom } ?: zoom
 
   /** 現在是實體鏡頭還是數位放大，以及鏡頭名稱 */
   val lensLabel: String
     get() {
-      separateLens?.let { id -> return if (zoom < 1.1f) "實體 · " + (zoomStops.firstOrNull { it.cameraId == id }?.label ?: "鏡頭") else "數位" }
-      val hit = zoomStops.firstOrNull { it.physical && it.cameraId == null && kotlin.math.abs(it.value / zoom - 1f) < 0.12f }
-      return if (hit != null) "實體 · " + hit.label else "數位"
+      val mm = mainMm?.let { " " + (it * displayZoom).roundToInt() + "mm" } ?: ""
+      (physicalLens ?: separateLens)?.let { id ->
+        val st = zoomStops.firstOrNull { it.physicalId == id || it.cameraId == id }
+        return if (zoom < 1.1f) "實體 · " + (st?.label ?: "鏡頭") + mm else "數位$mm"
+      }
+      val hit = zoomStops.firstOrNull { it.physical && it.cameraId == null && it.physicalId == null && kotlin.math.abs(it.value / zoom - 1f) < 0.12f }
+      return (if (hit != null) "實體 · " + hit.label else "數位") + mm
     }
 
   /** 點變焦按鈕：同一個相機就調倍率；分開列的鏡頭要換相機 ID */
@@ -599,6 +611,21 @@ class StreamController(private val app: Context) {
     val cam = stream.videoSource as? Camera2Source ?: return
     val target = stop.cameraId
     runCatching {
+      // 直接用實體鏡頭（超廣角全幅）
+      if (stop.physicalId != null && Build.VERSION.SDK_INT >= 28) {
+        if (physicalLens != stop.physicalId) {
+          cam.openPhysicalCamera(stop.physicalId)
+          physicalLens = stop.physicalId
+          zoom = 1f
+        }
+        return
+      }
+      if (physicalLens != null && Build.VERSION.SDK_INT >= 28) {
+        cam.openPhysicalCamera(null)
+        physicalLens = null
+        main.postDelayed({ refreshZoom(); zoomTo(stop.value) }, 700)
+        return
+      }
       when {
         target != null && separateLens != target -> {
           cam.openCameraId(target)

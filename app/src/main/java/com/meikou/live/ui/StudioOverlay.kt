@@ -217,30 +217,29 @@ fun StudioOverlay(
       Box(Modifier.fillMaxSize().windowInsetsPadding(safe)) {
         // 左側：細長半透明工具列（只有圖示），不擋畫面
         SlimToolbar(c, onSettings, onEffects, onMic, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 12.dp))
-        // 中間上方：平台 + 翻轉
+        // 上方置中（以整個畫面為準）：圖層鍵＋平台／畫質＋翻轉；打開圖層快捷列時蓋過平台那一顆
         val endGap = if (collapsed) 40.dp else 120.dp
         Row(
-          Modifier.align(Alignment.TopCenter).padding(top = 12.dp, end = endGap),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 6.dp, start = 120.dp, end = 120.dp),
+          verticalAlignment = Alignment.Top,
+          horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
-          SelectorPill(info.pill, onPill)
-          GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera)
-        }
-        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopCenter).padding(top = 64.dp, end = endGap))
-        // 下方：圖層快捷列；最下面一排是狀態和變焦
-        Column(
-          Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.dp, bottom = 12.dp, end = endGap + 8.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          strip(Modifier)
-          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-              Modifier.clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(horizontal = 12.dp, vertical = 7.dp),
-            ) { StatusLine(info) }
-            Spacer(Modifier.weight(1f))
-            ZoomChips(c)
+          Box(Modifier.weight(1f, fill = false)) { strip(Modifier) }
+          if (!c.stripOpen) {
+            SelectorPill(info.pill, onPill, Modifier.weight(1f, fill = false).padding(top = 4.dp), compact = true)
+            GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera, size = 40.dp)
           }
+        }
+        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopCenter).padding(top = if (c.stripOpen) 76.dp else 56.dp))
+        // 最下面一排：狀態（太長會變成「…」，不會擠到變焦）和變焦
+        Row(
+          Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.dp, bottom = 12.dp, end = endGap + 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          StatusLine(info, Modifier.weight(1f, fill = false).padding(end = 10.dp)
+            .clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(horizontal = 12.dp, vertical = 7.dp))
+          ZoomChips(c)
         }
       }
 
@@ -293,8 +292,9 @@ fun ZoomChips(c: StreamController, modifier: Modifier = Modifier) {
   val stops = c.zoomStops
   if (stops.size < 2) return
   val shown = c.displayZoom
-  val active = c.separateLens?.let { id -> stops.firstOrNull { it.cameraId == id } }
-    ?: stops.filter { it.cameraId == null }.minByOrNull { kotlin.math.abs(kotlin.math.ln(it.value / shown)) }
+  val active = c.physicalLens?.let { id -> stops.firstOrNull { it.physicalId == id } }
+    ?: c.separateLens?.let { id -> stops.firstOrNull { it.cameraId == id } }
+    ?: stops.filter { it.cameraId == null && it.physicalId == null }.minByOrNull { kotlin.math.abs(kotlin.math.ln(it.value / shown)) }
   Row(
     modifier.clip(RoundedCornerShape(18.dp)).background(C.Glass).padding(3.dp),
     horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
@@ -313,7 +313,8 @@ fun ZoomChips(c: StreamController, modifier: Modifier = Modifier) {
         if (z.physical) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(3.dp).clip(CircleShape).background(C.Text))
       }
     }
-    Text(c.lensLabel, color = C.Muted, fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+    Text(c.lensLabel, color = C.Muted, fontSize = 10.sp, maxLines = 1, softWrap = false,
+      modifier = Modifier.padding(start = 4.dp, end = 8.dp))
   }
 }
 
@@ -431,23 +432,24 @@ private fun SideTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labe
 }
 
 @Composable
-private fun SelectorPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SelectorPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
   Row(
-    modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(C.Glass)
-      .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+    modifier.height(if (compact) 32.dp else 40.dp).clip(RoundedCornerShape(20.dp)).background(C.Glass)
+      .clickable(role = Role.Button, onClick = onClick).padding(horizontal = if (compact) 11.dp else 14.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    horizontalArrangement = Arrangement.spacedBy(5.dp),
   ) {
-    Text(text, color = C.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-    Icon(painterResource(R.drawable.ic_chevron_down), null, tint = C.Text, modifier = Modifier.size(16.dp))
+    Text(text, color = C.Text, fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+      overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    Icon(painterResource(R.drawable.ic_chevron_down), null, tint = C.Text, modifier = Modifier.size(if (compact) 14.dp else 16.dp))
   }
 }
 
 @Composable
-private fun StatusLine(info: ModeInfo) {
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun StatusLine(info: ModeInfo, modifier: Modifier = Modifier) {
+  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
     Box(Modifier.size(7.dp).clip(CircleShape).background(if (info.statusOk) C.Green else Color(0xFFF2A33A)))
-    Text(info.status, color = C.Muted, fontSize = 12.sp, maxLines = 1)
+    Text(info.status, color = C.Muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
   }
 }
 
