@@ -2,7 +2,7 @@
 
 Meikou Live Mobile 是免費、開源的手機直播 APP（Android），可以直接直播到 YouTube、Facebook、Twitch 或任何 RTMP / SRT 伺服器，也可以把手機當成 **Meikou Live Studio** 導播機的無線攝影機。
 
-## v0.5.2 功能
+## v0.5.3 功能
 
 | 分類 | 功能 |
 |---|---|

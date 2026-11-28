@@ -19,11 +19,11 @@ class LensMicTest {
   @Test fun vivoX300UltraReport() {
     // 實測：相機 0 是多鏡頭組合，主鏡頭 35mm、超廣角 13mm（相機 4）、長焦 85mm（相機 5），變焦 0.6–10x
     val s = Lens.stops(0.6f, 10f, listOf(LensInfo(13f / 35f, "4"), LensInfo(85f / 35f, "5")), emptyList())
-    assertEquals(listOf(0.35f, 0.6f, 1f, 2.4f, 10f), s.map { it.value })
+    // 0.6（被裁切的超廣角）不再出現，只留全幅 0.35
+    assertEquals(listOf(0.35f, 1f, 2.4f, 10f), s.map { it.value })
     assertEquals("4", s[0].physicalId)                 // 0.35≈13mm：直接用實體超廣角，不被裁切
-    assertEquals(null, s[1].physicalId)                 // 0.6：變焦裁切過的超廣角
-    assertTrue(s[3].physical)                           // 2.4≈85mm：實體長焦
-    assertFalse(s[4].physical)                          // 10：數位
+    assertTrue(s[2].physical)                           // 2.4≈85mm：實體長焦
+    assertFalse(s[3].physical)                          // 10：數位
   }
 
   @Test fun mainLensOnlyIsAllDigitalExceptOneX() {

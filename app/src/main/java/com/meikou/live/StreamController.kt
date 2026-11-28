@@ -207,6 +207,7 @@ class StreamController(private val app: Context) {
     if (!ok) message = "相機或麥克風初始化失敗"
     (stream.audioSource as? MicrophoneSource)?.setAudioEffect(mixer)
     applyMic()
+    (stream.videoSource as? Camera2Source)?.setCameraCallback(cameraCallbacks)
     bitrateAdapter = newAdapter()
     applyEffects()
     return ok
@@ -606,6 +607,36 @@ class StreamController(private val app: Context) {
       return (if (hit != null) "實體 · " + hit.label else "數位") + mm
     }
 
+  /** 相機重開（換實體鏡頭）後要套用的倍率；重開時相機會回到 1x，越快套上越不會看到跳動 */
+  private var pendingZoom: Float? = null
+
+  private val cameraCallbacks = object : com.pedro.encoder.input.video.CameraCallbacks {
+    override fun onCameraChanged(facing: CameraHelper.Facing) {}
+    override fun onCameraOpened() { main.post { applyPendingZoom() } }
+    override fun onCameraDisconnected() {}
+    override fun onCameraError(error: String) {
+      main.post {
+        // 直接開實體鏡頭失敗：換回一般模式
+        if (physicalLens != null && Build.VERSION.SDK_INT >= 28) {
+          physicalLens = null
+          runCatching { (stream.videoSource as? Camera2Source)?.openPhysicalCamera(null) }
+          message = "這支手機不讓 APP 直接開這顆鏡頭，已換回主鏡頭"
+          refreshZoomSoon()
+        }
+      }
+    }
+  }
+
+  private fun applyPendingZoom() {
+    val z = pendingZoom ?: return
+    val cam = stream.videoSource as? Camera2Source ?: return
+    // 相機剛打開時拍攝工作階段還在建立，連試幾次（第一次通常就成功）
+    listOf(30L, 90L, 180L, 320L).forEach { d ->
+      main.postDelayed({ if (pendingZoom == z) runCatching { cam.setZoom(z); zoom = z } }, d)
+    }
+    main.postDelayed({ if (pendingZoom == z) { pendingZoom = null; refreshZoom() } }, 450)
+  }
+
   /** 點變焦按鈕：同一個相機就調倍率；分開列的鏡頭要換相機 ID */
   fun selectZoomStop(stop: ZoomStop) {
     val cam = stream.videoSource as? Camera2Source ?: return
@@ -621,9 +652,10 @@ class StreamController(private val app: Context) {
         return
       }
       if (physicalLens != null && Build.VERSION.SDK_INT >= 28) {
-        cam.openPhysicalCamera(null)
+        pendingZoom = stop.value
+        zoom = stop.value
         physicalLens = null
-        main.postDelayed({ refreshZoom(); zoomTo(stop.value) }, 700)
+        cam.openPhysicalCamera(null)
         return
       }
       when {
@@ -635,8 +667,9 @@ class StreamController(private val app: Context) {
         }
         target == null && separateLens != null -> {
           separateLens = null
+          pendingZoom = stop.value
+          zoom = stop.value
           mainBackId?.let { cam.openCameraId(it) }
-          main.postDelayed({ refreshZoom(); zoomTo(stop.value) }, 700)
         }
         else -> zoomTo(stop.value)
       }
@@ -672,22 +705,73 @@ class StreamController(private val app: Context) {
 
   // ---------- 濾鏡與疊加 ----------
 
+  /**
+   * 濾鏡鏈的樣子（和 RootEncoder 裡一致）：前面是美顏／濾鏡，後面是顯示中的圖層。
+   * RootEncoder 每一格畫面只處理一個濾鏡變更，所以「全部清掉再加回來」會讓其他圖層消失幾格（閃一下）。
+   * 這裡只改真的有變的那一個，其他圖層不動。
+   */
+  private var colorFilters: List<BaseFilterRender> = emptyList()
+  private val chain = ArrayList<String>()
+
   fun updateEffects(e: Effects) {
     effects = e
-    applyEffects()
+    val gl = stream.getGlInterface()
+    colorFilters.forEach { gl.removeFilter(it) }
+    colorFilters = buildColorFilters()
+    colorFilters.forEachIndexed { i, f -> gl.addFilter(i, f) }
   }
 
+  private fun buildColorFilters(): List<BaseFilterRender> = buildList {
+    val e = effects
+    if (e.smooth) add(BeautyFilterRender())
+    if (e.whiten > 0.01f) add(BrightnessFilterRender().apply { setBrightness(1f + e.whiten * 0.35f) })
+    addAll(presetFilters(e.preset))
+  }
+
+  /** 全部重建：只在相機／畫質重新準備後用（那時候濾鏡本來就要重來） */
   private fun applyEffects() {
     val gl = stream.getGlInterface()
     gl.clearFilters()
     filters.clear()
-    val e = effects
-    if (e.smooth) gl.addFilter(BeautyFilterRender())
-    if (e.whiten > 0.01f) gl.addFilter(BrightnessFilterRender().apply { setBrightness(1f + e.whiten * 0.35f) })
-    presetFilters(e.preset).forEach { gl.addFilter(it) }
-    layers.forEach { l ->
-      if (l.kind.visual && (l.visible || l.id in fadingOut)) runCatching { addLayerFilter(l) }
+    chain.clear()
+    colorFilters = buildColorFilters()
+    colorFilters.forEach { gl.addFilter(it) }
+    syncLayers()
+  }
+
+  /** 讓濾鏡鏈裡的圖層和清單一致：只新增、移除或搬動有變的那幾個 */
+  private fun syncLayers() {
+    val gl = stream.getGlInterface()
+    val want = layers.filter { it.kind.visual && (it.visible || it.id in fadingOut) }.map { it.id }
+    chain.toList().filter { it !in want }.forEach { id ->
+      filters.remove(id)?.let { gl.removeFilter(it) }
+      chain.remove(id)
     }
+    var pos = 0
+    for (id in want) {
+      if (chain.getOrNull(pos) == id) { pos++; continue }
+      if (id in chain) { filters.remove(id)?.let { gl.removeFilter(it) }; chain.remove(id) }
+      val l = layer(id) ?: continue
+      val f = runCatching { createLayerFilter(l) }.getOrNull() ?: continue
+      place(f, l)
+      f.alpha = if (id in fadingIn) 0f else 1f
+      gl.addFilter(colorFilters.size + pos, f)
+      filters[id] = f
+      chain.add(pos, id)
+      pos++
+    }
+  }
+
+  /** 換掉一個圖層的內容（例如改姓名標文字）：同一個位置一次換好，不會閃 */
+  private fun replaceLayerFilter(id: String) {
+    val idx = chain.indexOf(id)
+    val l = layer(id) ?: return
+    if (idx < 0) { syncLayers(); return }
+    val f = runCatching { createLayerFilter(l) }.getOrNull() ?: return
+    place(f, l)
+    f.alpha = filters[id]?.alpha ?: 1f
+    stream.getGlInterface().setFilter(colorFilters.size + idx, f)
+    filters[id] = f
   }
 
   /** 濾鏡：RootEncoder 內建的 OpenGL 濾鏡 */
@@ -762,9 +846,9 @@ class StreamController(private val app: Context) {
     return bmp
   }
 
-  private fun addLayerFilter(l: Layer) {
-    val f: BaseObjectFilterRender = when {
-      l.kind == LayerKind.TEXT -> ImageObjectFilterRender().also { f -> textBitmap(l)?.let { f.setImage(it) } ?: return }
+  private fun createLayerFilter(l: Layer): BaseObjectFilterRender? {
+    return when {
+      l.kind == LayerKind.TEXT -> ImageObjectFilterRender().also { f -> textBitmap(l)?.let { f.setImage(it) } ?: return null }
       l.kind == LayerKind.VIDEO -> SurfaceFilterRender { st ->
         players[l.id]?.let { p -> runCatching { p.setSurface(Surface(st)) } }
       }
@@ -774,12 +858,8 @@ class StreamController(private val app: Context) {
           input.use { f.setGif(it) }
         }
       }
-      else -> ImageObjectFilterRender().also { f -> imageBitmap(l)?.let { f.setImage(it) } ?: return }
+      else -> ImageObjectFilterRender().also { f -> imageBitmap(l)?.let { f.setImage(it) } ?: return null }
     }
-    stream.getGlInterface().addFilter(f)
-    place(f, l)
-    f.alpha = if (l.id in fadingIn) 0f else 1f
-    filters[l.id] = f
   }
 
   private fun place(f: BaseObjectFilterRender, l: Layer) {
@@ -804,7 +884,7 @@ class StreamController(private val app: Context) {
   /** 新增圖層（放在最上面）並淡入 */
   fun addLayer(l: Layer) {
     setLayers(layers + l)
-    if (l.visible) fadeIn(l.id) else applyEffects()
+    if (l.visible) fadeIn(l.id) else syncLayers()
     syncMedia()
   }
 
@@ -815,7 +895,11 @@ class StreamController(private val app: Context) {
     if (old.text != l.text) { textSizes.remove(l.id) }
     if (old.source != l.source || old.loop != l.loop) stopMedia(l.id)
     tracks[l.id]?.volume = l.volume
-    applyEffects()
+    when {
+      old.text != l.text || old.source != l.source -> replaceLayerFilter(l.id)
+      old.flipV != l.flipV -> filters[l.id]?.let { place(it, l) }
+    }
+    syncLayers()
     syncMedia()
   }
 
@@ -829,17 +913,17 @@ class StreamController(private val app: Context) {
     if (l.visible == visible) return
     setLayers(layers.map { if (it.id == id) it.copy(visible = visible) else it })
     if (visible) {
-      if (l.kind.visual) fadeIn(id) else applyEffects()
+      if (l.kind.visual) fadeIn(id) else syncLayers()
       syncMedia()
     } else if (l.kind.visual && filters[id] != null) {
       fadingOut.add(id)
       fade(id, 1f, 0f) {
         fadingOut.remove(id)
-        applyEffects()
+        syncLayers()
         syncMedia()
       }
     } else {
-      applyEffects()
+      syncLayers()
       syncMedia()
     }
   }
@@ -857,7 +941,7 @@ class StreamController(private val app: Context) {
     val list = layers.toMutableList()
     list[i] = list[j].also { list[j] = list[i] }
     setLayers(list)
-    applyEffects()
+    syncLayers()
   }
 
   /** 刪除圖層；回傳原本的位置，方便「復原」 */
@@ -868,7 +952,7 @@ class StreamController(private val app: Context) {
     gifFilters.remove(id)
     bitmaps.keys.filter { it.startsWith("$id:") }.forEach { bitmaps.remove(it) }
     setLayers(layers.filterNot { it.id == id })
-    applyEffects()
+    syncLayers()
     // 檔案晚一點再刪，讓「復原」來得及
     main.postDelayed({ purgeFiles() }, 8000)
     return i
@@ -879,7 +963,7 @@ class StreamController(private val app: Context) {
     val list = layers.toMutableList()
     list.add(index.coerceIn(0, list.size), l)
     setLayers(list)
-    applyEffects()
+    syncLayers()
     syncMedia()
   }
 
@@ -911,7 +995,7 @@ class StreamController(private val app: Context) {
 
   private fun fadeIn(id: String) {
     fadingIn.add(id)
-    applyEffects()
+    syncLayers()
     fade(id, 0f, 1f) { fadingIn.remove(id) }
   }
 

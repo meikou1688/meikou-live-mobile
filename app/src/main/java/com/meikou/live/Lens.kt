@@ -46,7 +46,8 @@ object Lens {
     // 超廣角：變焦最廣只到 zMin 時，如果實體超廣角其實更廣（廠商把它裁切了），另外給一顆「全幅」直出
     physicalLenses.filter { it.ratio < 0.85f && it.ratio < zMin * 0.85f && it.cameraId != null }.minByOrNull { it.ratio }
       ?.let { out += ZoomStop(r2(it.ratio), true, "超廣角", physicalId = it.cameraId) }
-    if (zMin < 0.95f) {
+    // 已經有全幅超廣角時，不再放被裁切的那一顆（同一顆鏡頭，兩個按鈕切換會讓相機重開，不順）
+    if (out.isEmpty() && zMin < 0.95f) {
       out += ZoomStop(r1(zMin), true, "超廣角")
     } else if (out.isEmpty()) {
       separate.filter { it.ratio < 0.85f }.minByOrNull { it.ratio }?.let { out += ZoomStop(r1(it.ratio), true, "超廣角", it.cameraId) }
