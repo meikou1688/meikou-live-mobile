@@ -412,7 +412,7 @@ class StreamController(private val app: Context) {
     }
   }
 
-  /** 把錄好的檔案搬到相簿的 Movies/Meikou Live */
+  /** 把錄好的檔案搬到相簿的 Movies/Meikou Live Mobile */
   private fun exportToGallery(file: File) {
     thread(name = "export") {
       val ok = runCatching {
@@ -421,7 +421,7 @@ class StreamController(private val app: Context) {
           val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Meikou Live")
+            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Meikou Live Mobile")
             put(MediaStore.Video.Media.IS_PENDING, 1)
           }
           val resolver = app.contentResolver
@@ -431,7 +431,7 @@ class StreamController(private val app: Context) {
           resolver.update(uri, values, null, null)
         } else {
           @Suppress("DEPRECATION")
-          val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Meikou Live")
+          val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Meikou Live Mobile")
           dir.mkdirs()
           val dest = File(dir, file.name)
           file.copyTo(dest, overwrite = true)
@@ -440,7 +440,7 @@ class StreamController(private val app: Context) {
         file.delete()
       }.isSuccess
       main.post {
-        message = if (ok) "已存到相簿：Movies/Meikou Live" else "錄影檔存到相簿失敗，檔案留在 APP 資料夾"
+        message = if (ok) "已存到相簿：Movies/Meikou Live Mobile" else "錄影檔存到相簿失敗，檔案留在 APP 資料夾"
       }
     }
   }

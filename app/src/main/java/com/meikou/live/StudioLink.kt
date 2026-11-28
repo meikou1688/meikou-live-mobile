@@ -125,7 +125,7 @@ class StudioLink(private val post: (() -> Unit) -> Unit) {
       val result = LinkedHashMap<String, StudioInfo>()
       DatagramSocket().use { sock ->
         sock.broadcast = true
-        val payload = JSONObject().put("t", "discover").put("v", 1).put("app", "meikou-live-mobile")
+        val payload = JSONObject().put("t", "discover").put("v", 1).put("app", "Meikou Live Mobile")
           .toString().toByteArray()
         for (addr in broadcastAddresses()) {
           runCatching { sock.send(DatagramPacket(payload, payload.size, addr, DISCOVERY_PORT)) }

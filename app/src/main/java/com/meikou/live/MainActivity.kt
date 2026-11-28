@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
     for (i in intents) {
       try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: Exception) {}
     }
-    vm.controller.message = "找不到相簿 APP，影片在 Movies/Meikou Live"
+    vm.controller.message = "找不到相簿 APP，影片在 Movies/Meikou Live Mobile"
   }
 }
 
@@ -136,7 +136,7 @@ private fun PermissionScreen(denied: Boolean, onRequest: () -> Unit, onOpenSetti
       Image(painterResource(R.drawable.logo_round), "Meikou Live Studio", Modifier.size(96.dp))
       Text("需要相機和麥克風權限", color = C.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
       Text(
-        "Meikou Live 要用相機拍攝畫面、用麥克風收音，才能直播和錄影。",
+        "Meikou Live Mobile 要用相機拍攝畫面、用麥克風收音，才能直播和錄影。",
         color = C.Muted, fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 21.sp,
       )
       PrimaryButton(if (denied) "到系統設定開啟權限" else "允許權限", if (denied) onOpenSettings else onRequest, Modifier.fillMaxWidth())

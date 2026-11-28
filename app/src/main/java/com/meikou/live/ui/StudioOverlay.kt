@@ -61,7 +61,7 @@ private fun modeInfo(c: StreamController, mode: Mode): ModeInfo {
     }
     Mode.REC -> ModeInfo(
       pill = "錄影 · ${q.summary} · $orient",
-      status = if (c.isRecording) "錄影中 ${formatTime(c.recSeconds)}" else "影片會存到相簿 Movies/Meikou Live",
+      status = if (c.isRecording) "錄影中 ${formatTime(c.recSeconds)}" else "影片會存到相簿 Movies/Meikou Live Mobile",
       statusOk = true,
       caption = if (c.isRecording) "點一下停止錄影" else "點一下開始錄影",
     )

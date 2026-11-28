@@ -137,7 +137,7 @@ private fun ImageTab(c: StreamController) {
   val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
     if (uri != null) c.updateEffects(c.effects.copy(imageUri = uri, imageOn = true))
   }
-  ToggleRow("Logo 浮水印", "把 Meikou Live 圓形 Logo 放在畫面角落", e.logoOn) { c.updateEffects(e.copy(logoOn = it)) }
+  ToggleRow("Logo 浮水印", "把 Meikou Live Studio 圓形 Logo 放在畫面角落", e.logoOn) { c.updateEffects(e.copy(logoOn = it)) }
   if (e.logoOn) CornerPicker(e.logoCorner) { c.updateEffects(e.copy(logoCorner = it)) }
   Divider()
   ToggleRow(
