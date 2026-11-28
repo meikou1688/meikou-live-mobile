@@ -45,10 +45,15 @@ enum class Resolution(val label: String, val long: Int, val short: Int) {
   FHD("1080p", 1920, 1080),
 }
 
+/** 輸出方向：自動＝跟著手機拿的方向（開播後鎖定） */
+enum class OrientationMode { AUTO, PORTRAIT, LANDSCAPE }
+
 data class Quality(
   val resolution: Resolution = Resolution.FHD,
   val fps: Int = 30,
+  /** 目前實際的輸出方向 */
   val portrait: Boolean = true,
+  val orientation: OrientationMode = OrientationMode.AUTO,
 ) {
   /** 輸出寬高（直式時寬高對調） */
   val outWidth get() = if (portrait) resolution.short else resolution.long
@@ -130,11 +135,12 @@ class SettingsStore(context: Context) {
     resolution = runCatching { Resolution.valueOf(prefs.getString("res", "FHD")!!) }.getOrDefault(Resolution.FHD),
     fps = prefs.getInt("fps", 30),
     portrait = prefs.getBoolean("portrait", true),
+    orientation = runCatching { OrientationMode.valueOf(prefs.getString("orient", "AUTO")!!) }.getOrDefault(OrientationMode.AUTO),
   )
 
   fun saveQuality(q: Quality) {
     prefs.edit().putString("res", q.resolution.name).putInt("fps", q.fps)
-      .putBoolean("portrait", q.portrait).apply()
+      .putBoolean("portrait", q.portrait).putString("orient", q.orientation.name).apply()
   }
 
   fun loadCameraLink() = CameraLink(

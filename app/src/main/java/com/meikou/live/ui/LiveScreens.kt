@@ -502,7 +502,9 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
       )
     }
     Text(
-      "畫質：${c.quality.summary} · ${if (c.quality.portrait) "直式" else "橫式"}（可在「設定」修改）。裝置：${Build.MODEL}",
+      "畫質：${c.quality.summary} · ${if (c.quality.portrait) "直式" else "橫式"}" +
+        (if (c.quality.orientation == com.meikou.live.OrientationMode.AUTO) "（跟著手機方向，橫拿就是 16:9）" else "（可在「設定」修改）") +
+        "。裝置：${Build.MODEL}",
       color = C.Muted, fontSize = 12.sp,
     )
   }

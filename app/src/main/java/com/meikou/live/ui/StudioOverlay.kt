@@ -39,7 +39,7 @@ private data class ModeInfo(val pill: String, val status: String, val statusOk: 
 
 private fun modeInfo(c: StreamController, mode: Mode): ModeInfo {
   val q = c.quality
-  val orient = if (q.portrait) "直式" else "橫式"
+  val orient = (if (q.portrait) "直式" else "橫式") + if (q.orientation == com.meikou.live.OrientationMode.AUTO) "（自動）" else ""
   return when (mode) {
     Mode.LIVE -> {
       val list = c.enabledDestinations

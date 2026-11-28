@@ -41,7 +41,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.content.pm.ActivityInfo
 import com.meikou.live.LinkState
+import com.meikou.live.OrientationMode
 import com.meikou.live.StreamController
 import com.meikou.live.Target
 import kotlinx.coroutines.delay
@@ -55,6 +57,7 @@ fun MeikouApp(
   c: StreamController,
   onOpenGallery: () -> Unit,
   onDim: (Boolean) -> Unit,
+  onRequestOrientation: (Int) -> Unit,
 ) {
   var mode by rememberSaveable { mutableStateOf(Mode.LIVE) }
   var sheet by remember { mutableStateOf(Sheet.NONE) }
@@ -65,6 +68,21 @@ fun MeikouApp(
   val streaming = c.link != LinkState.IDLE
 
   LaunchedEffect(dimmed) { onDim(dimmed) }
+
+  // 輸出方向：自動時跟著手機轉；直播／錄影中鎖住目前方向；固定直式／橫式時畫面也固定，
+  // 讓「手機方向」和「輸出方向」永遠一致（不一致時推流函式庫會把畫面旋轉擠壓，疊加圖層會變形）
+  LaunchedEffect(landscape) { c.deviceOrientationChanged(!landscape) }
+  val busy = c.link != LinkState.IDLE || c.isRecording
+  LaunchedEffect(c.quality.orientation, busy) {
+    onRequestOrientation(
+      when {
+        c.quality.orientation == OrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+        c.quality.orientation == OrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+        busy -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        else -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+      },
+    )
+  }
   LaunchedEffect(streaming) { if (!streaming) dimmed = false }
 
   BackHandler(enabled = sheet != Sheet.NONE) { sheet = Sheet.NONE }

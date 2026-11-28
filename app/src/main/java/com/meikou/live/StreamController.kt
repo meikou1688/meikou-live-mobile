@@ -198,11 +198,35 @@ class StreamController(private val app: Context) {
 
   // ---------- 設定 ----------
 
-  fun updateQuality(q: Quality) {
+  /** 手機目前拿的方向（由畫面回報） */
+  var devicePortrait = true
+    private set
+
+  /** 手機轉向：輸出方向是「自動」且沒在直播／錄影時，跟著換成直式或橫式 */
+  fun deviceOrientationChanged(portrait: Boolean) {
+    devicePortrait = portrait
+    val q = quality
+    if (q.orientation == OrientationMode.AUTO && q.portrait != portrait && !isBusy) {
+      applyQuality(q.copy(portrait = portrait))
+    }
+  }
+
+  fun updateQuality(q0: Quality) {
+    // 固定方向就照設定；自動就跟著手機目前的方向
+    val q = when (q0.orientation) {
+      OrientationMode.PORTRAIT -> q0.copy(portrait = true)
+      OrientationMode.LANDSCAPE -> q0.copy(portrait = false)
+      OrientationMode.AUTO -> q0.copy(portrait = devicePortrait)
+    }
     if (q == quality) return
     if (isBusy) { message = "直播或錄影中不能改畫質"; return }
+    applyQuality(q)
+  }
+
+  private fun applyQuality(q: Quality) {
     quality = q
     store.saveQuality(q)
+    if (!prepared && surface == null) return // 相機還沒啟動：等預覽開始時用新設定準備
     val view = surface
     if (stream.isOnPreview) stream.stopPreview()
     stream.release()

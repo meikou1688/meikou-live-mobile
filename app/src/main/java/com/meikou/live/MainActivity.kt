@@ -87,7 +87,8 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(Unit) { if (!granted) launcher.launch(requiredPermissions) }
 
         if (granted) {
-          MeikouApp(vm.controller, onOpenGallery = ::openGallery, onDim = ::setDim)
+          MeikouApp(vm.controller, onOpenGallery = ::openGallery, onDim = ::setDim,
+            onRequestOrientation = { if (requestedOrientation != it) requestedOrientation = it })
         } else {
           PermissionScreen(
             denied = asked,

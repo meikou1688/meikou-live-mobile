@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.meikou.live.ChatConfig
 import com.meikou.live.Destination
 import com.meikou.live.FacebookApi
+import com.meikou.live.OrientationMode
 import com.meikou.live.Platform
 import com.meikou.live.R
 import com.meikou.live.Resolution
@@ -142,9 +143,10 @@ fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> U
         }
         Divider()
         SettingRow("輸出方向") {
-          Segmented(listOf(true to "直式 9:16", false to "橫式 16:9"), q.portrait, !busy) {
-            c.updateQuality(q.copy(portrait = it))
-          }
+          Segmented(
+            listOf(OrientationMode.AUTO to "自動", OrientationMode.PORTRAIT to "直式", OrientationMode.LANDSCAPE to "橫式"),
+            q.orientation, !busy,
+          ) { c.updateQuality(q.copy(orientation = it)) }
         }
         Divider()
         SettingRow("位元率") {
@@ -152,7 +154,12 @@ fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> U
         }
       }
       Text(
-        "輸出畫面 ${c.quality.outWidth}×${c.quality.outHeight}。手機轉向時畫面會自動轉正，輸出方向不變。",
+        "目前輸出 ${c.quality.outWidth}×${c.quality.outHeight}（${if (c.quality.portrait) "直式 9:16" else "橫式 16:9"}）。" +
+          when (c.quality.orientation) {
+            OrientationMode.AUTO -> "「自動」會跟著手機拿的方向，開始直播或錄影後就鎖定，中途轉手機也不會變。"
+            OrientationMode.PORTRAIT -> "已固定直式，APP 畫面也會固定直拿。"
+            OrientationMode.LANDSCAPE -> "已固定橫式，APP 畫面也會固定橫拿。"
+          },
         color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, start = 2.dp),
       )
 
