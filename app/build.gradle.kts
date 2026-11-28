@@ -21,8 +21,8 @@ android {
     applicationId = "com.meikou.live"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "0.1.0"
+    versionCode = 2
+    versionName = "0.2.0"
   }
 
   signingConfigs {
@@ -73,4 +73,9 @@ dependencies {
   implementation("androidx.compose.material3:material3")
   implementation("androidx.activity:activity-compose:1.13.0")
   implementation("androidx.core:core-ktx:1.19.1")
+  // 掃描導播機的 QR Code（Google Play 服務內建掃描器，不需要相機權限）
+  implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+  testImplementation("junit:junit:4.13.2")
+  testImplementation("org.json:json:20250517")
 }

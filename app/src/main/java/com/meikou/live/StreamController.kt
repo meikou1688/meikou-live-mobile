@@ -28,7 +28,8 @@ import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.video.Camera2Source
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.base.recording.RecordController
-import com.pedro.library.generic.GenericStream
+import com.pedro.library.multiple.MultiStream
+import com.pedro.library.multiple.MultiType
 import com.pedro.library.util.QueueAwareBitrateAdapter
 import java.io.File
 import java.text.SimpleDateFormat
@@ -38,12 +39,16 @@ import kotlin.concurrent.thread
 
 enum class LinkState { IDLE, CONNECTING, LIVE, RETRYING }
 enum class Target { NONE, PLATFORM, CAMERA }
+enum class SlotState { CONNECTING, LIVE, RETRYING, FAILED }
+
+/** 一個推流目的地（一個平台或導播機）的即時狀態 */
+data class SlotStatus(val label: String, val state: SlotState, val kbps: Long = 0, val networkOk: Boolean = true)
 
 /**
- * 包住 RootEncoder 的 GenericStream：相機預覽、RTMP/RTMPS/SRT 推流、錄影、濾鏡與疊加。
- * 所有公開狀態都是 Compose state，畫面會自動更新。
+ * 包住 RootEncoder 的 MultiStream：一次編碼，同時推到多個平台（RTMP／RTMPS／SRT），
+ * 加上相機預覽、錄影、濾鏡與疊加。所有公開狀態都是 Compose state，畫面會自動更新。
  */
-class StreamController(private val app: Context) : ConnectChecker {
+class StreamController(private val app: Context) {
 
   private val main = Handler(Looper.getMainLooper())
   val store = SettingsStore(app)
@@ -52,10 +57,13 @@ class StreamController(private val app: Context) : ConnectChecker {
   var destinations by mutableStateOf(store.loadDestinations()); private set
   var cameraLink by mutableStateOf(store.loadCameraLink()); private set
   var effects by mutableStateOf(Effects()); private set
+  var chatConfig by mutableStateOf(store.loadChat()); private set
 
   var link by mutableStateOf(LinkState.IDLE); private set
   var target by mutableStateOf(Target.NONE); private set
   var targetLabel by mutableStateOf(""); private set
+  /** 每個目的地的狀態，key＝平台名稱或 CAMERA，依開始順序排列 */
+  var slots by mutableStateOf<Map<String, SlotStatus>>(emptyMap()); private set
   var liveSeconds by mutableStateOf(0L); private set
   var isRecording by mutableStateOf(false); private set
   var recSeconds by mutableStateOf(0L); private set
@@ -67,13 +75,54 @@ class StreamController(private val app: Context) : ConnectChecker {
   var message by mutableStateOf<String?>(null)
   var prepared by mutableStateOf(false); private set
 
-  val isBusy get() = link != LinkState.IDLE || isRecording
-  val activeDestination get() = destinations.firstOrNull { it.enabled }
+  val chat = ChatHub(main)
+  val studio = StudioLink { main.post(it) }
 
-  private val stream: GenericStream = GenericStream(app, this).apply {
-    getGlInterface().autoHandleOrientation = true
-    getStreamClient().setReTries(10)
+  val isBusy get() = link != LinkState.IDLE || isRecording
+  val enabledDestinations get() = destinations.filter { it.enabled }
+
+  // ---- 多路推流：RTMP 4 路（YouTube、Facebook、Twitch、自訂／導播機），SRT 2 路（自訂、導播機） ----
+  private data class Route(val type: MultiType, val index: Int)
+
+  private inner class RouteChecker(val route: Route) : ConnectChecker {
+    override fun onConnectionStarted(url: String) {}
+    override fun onConnectionSuccess() = main.post { onSlotConnected(route) }.let {}
+    override fun onConnectionFailed(reason: String) = main.post { onSlotFailed(route, reason) }.let {}
+    override fun onNewBitrate(bitrate: Long) {}
+    override fun onDisconnect() {}
+    override fun onAuthError() = main.post { onSlotAuthError(route) }.let {}
+    override fun onAuthSuccess() {}
+    override fun onStreamingStats(report: StreamingStatsReport) = main.post { onSlotStats(route, report) }.let {}
   }
+
+  private val rtmpRoutes = (0 until 4).map { Route(MultiType.RTMP, it) }
+  private val srtRoutes = (0 until 2).map { Route(MultiType.SRT, it) }
+  private val stream = MultiStream(
+    app,
+    rtmpRoutes.map { RouteChecker(it) as ConnectChecker }.toTypedArray(),
+    null,
+    srtRoutes.map { RouteChecker(it) as ConnectChecker }.toTypedArray(),
+    null,
+  ).apply {
+    getGlInterface().autoHandleOrientation = true
+  }
+
+  /** 使用中的線路 → 目的地 key */
+  private val active = LinkedHashMap<Route, String>()
+  private val lastReports = HashMap<Route, StreamingStatsReport>()
+
+  private fun routeFor(key: String, url: String): Route {
+    val srt = url.startsWith("srt://", ignoreCase = true)
+    return when {
+      srt && key == KEY_CAMERA -> srtRoutes[1]
+      srt -> srtRoutes[0]
+      key == Platform.YOUTUBE.name -> rtmpRoutes[0]
+      key == Platform.FACEBOOK.name -> rtmpRoutes[1]
+      key == Platform.TWITCH.name -> rtmpRoutes[2]
+      else -> rtmpRoutes[3]
+    }
+  }
+
   private var surface: SurfaceView? = null
   private var liveStartAt = 0L
   private var recStartAt = 0L
@@ -140,7 +189,7 @@ class StreamController(private val app: Context) : ConnectChecker {
   }
 
   fun release() {
-    if (stream.isStreaming) stream.stopStream()
+    stopStream()
     if (stream.isRecording) stream.stopRecord()
     stream.release()
   }
@@ -165,15 +214,10 @@ class StreamController(private val app: Context) : ConnectChecker {
     store.saveDestinations(destinations)
   }
 
-  /** v0.1 一次只推一個平台：打開一個就關掉其他 */
-  fun selectDestination(p: Platform, on: Boolean) {
-    destinations = destinations.map {
-      when {
-        it.platform == p -> it.copy(enabled = on)
-        on -> it.copy(enabled = false)
-        else -> it
-      }
-    }
+  /** 打開或關閉一個平台；可以同時開多個 */
+  fun setDestinationEnabled(p: Platform, on: Boolean) {
+    if (link != LinkState.IDLE) { message = "直播中不能更改平台，請先結束直播"; return }
+    destinations = destinations.map { if (it.platform == p) it.copy(enabled = on) else it }
     store.saveDestinations(destinations)
   }
 
@@ -182,29 +226,41 @@ class StreamController(private val app: Context) : ConnectChecker {
     store.saveCameraLink(c)
   }
 
+  fun updateChat(c: ChatConfig) {
+    chatConfig = c
+    store.saveChat(c)
+  }
+
   // ---------- 直播 ----------
 
   fun startPlatformLive() {
-    val d = activeDestination
+    val list = enabledDestinations
+    val missing = list.firstOrNull { !it.isConfigured }
     when {
-      d == null -> message = "請先到「直播平台」打開一個平台"
-      !d.isConfigured -> message = "${d.platform.label} 還沒填串流金鑰"
-      else -> startStream(d.endpoint(), Target.PLATFORM, d.platform.label)
+      list.isEmpty() -> message = "請先到「直播平台」打開至少一個平台"
+      missing != null -> message = "${missing.platform.label} 還沒填串流金鑰"
+      else -> {
+        if (!beginSession(Target.PLATFORM, list.joinToString("、") { it.platform.label })) return
+        list.forEach { startSlot(it.platform.name, it.platform.label, it.endpoint()) }
+        chat.start(list.map { it.platform }.toSet(), chatConfig)
+      }
     }
   }
 
   fun startCameraLink() {
     val url = cameraLink.url.trim()
     if (!(url.startsWith("srt://", true) || url.startsWith("rtmp://", true) || url.startsWith("rtmps://", true))) {
-      message = "請輸入導播機的 SRT 位址，例如 srt://192.168.1.20:9000"
+      message = "請輸入導播機的 SRT 位址，例如 srt://192.168.1.20:9001"
       return
     }
-    startStream(url, Target.CAMERA, cameraLink.name)
+    if (!beginSession(Target.CAMERA, cameraLink.name)) return
+    startSlot(KEY_CAMERA, cameraLink.name, url)
+    if (cameraLink.hasTally) studio.startTally(cameraLink, android.os.Build.MODEL ?: "Android")
   }
 
-  private fun startStream(url: String, t: Target, label: String) {
-    if (stream.isStreaming) return
-    if (!prepared && !prepare()) return
+  private fun beginSession(t: Target, label: String): Boolean {
+    if (link != LinkState.IDLE) return false
+    if (!prepared && !prepare()) return false
     target = t
     targetLabel = label
     link = LinkState.CONNECTING
@@ -212,16 +268,115 @@ class StreamController(private val app: Context) : ConnectChecker {
     liveStartAt = 0
     bitrateKbps = 0
     networkOk = true
-    stream.startStream(url)
+    slots = emptyMap()
+    active.clear()
+    lastReports.clear()
+    bitrateAdapter.reset()
+    return true
+  }
+
+  private fun startSlot(key: String, label: String, url: String) {
+    val route = routeFor(key, url)
+    active[route] = key
+    slots = slots + (key to SlotStatus(label, SlotState.CONNECTING))
+    stream.getStreamClient(route.type, route.index).setReTries(10)
+    stream.startStream(route.type, route.index, url)
   }
 
   fun stopStream() {
+    for (route in active.keys.toList()) {
+      runCatching { stream.stopStream(route.type, route.index) }
+    }
+    // MultiStream 停掉最後一路時不會自己關編碼器，這裡補關
     if (stream.isStreaming) stream.stopStream()
+    active.clear()
+    lastReports.clear()
+    slots = emptyMap()
     link = LinkState.IDLE
     target = Target.NONE
     liveStartAt = 0
     bitrateKbps = 0
+    chat.stop()
+    studio.stopTally()
     if (aeAfLocked) toggleAeAfLock()
+  }
+
+  private fun updateSlot(route: Route, change: (SlotStatus) -> SlotStatus) {
+    val key = active[route] ?: return
+    val cur = slots[key] ?: return
+    slots = slots + (key to change(cur))
+    recomputeLink()
+  }
+
+  private fun recomputeLink() {
+    if (link == LinkState.IDLE) return
+    val states = slots.values.map { it.state }
+    link = when {
+      states.any { it == SlotState.LIVE } -> LinkState.LIVE
+      states.any { it == SlotState.CONNECTING } -> LinkState.CONNECTING
+      states.any { it == SlotState.RETRYING } -> LinkState.RETRYING
+      else -> LinkState.IDLE
+    }
+    if (link == LinkState.IDLE) {
+      // 全部失敗：整場結束
+      val keepMessage = message
+      stopStream()
+      message = keepMessage
+    }
+  }
+
+  private fun onSlotConnected(route: Route) {
+    if (route !in active) return
+    if (liveStartAt == 0L) liveStartAt = SystemClock.elapsedRealtime()
+    updateSlot(route) { it.copy(state = SlotState.LIVE) }
+    tick()
+  }
+
+  private fun onSlotFailed(route: Route, reason: String) {
+    val key = active[route] ?: return
+    val label = slots[key]?.label ?: key
+    if (stream.getStreamClient(route.type, route.index).reTry(5000, reason, null)) {
+      updateSlot(route) { it.copy(state = SlotState.RETRYING, kbps = 0) }
+      message = "$label 連線中斷，正在重新連線…"
+    } else {
+      // 不在這裡單獨停這一路：MultiStream 單獨停線時可能把共用的編碼器一起關掉，
+      // 影響其他還在直播的平台。結束直播時會統一停掉。
+      lastReports.remove(route)
+      message = "$label 連線失敗：$reason"
+      updateSlot(route) { it.copy(state = SlotState.FAILED, kbps = 0) }
+    }
+  }
+
+  private fun onSlotAuthError(route: Route) {
+    val key = active[route] ?: return
+    val label = slots[key]?.label ?: key
+    lastReports.remove(route)
+    message = "$label 驗證失敗，請檢查串流金鑰"
+    updateSlot(route) { it.copy(state = SlotState.FAILED, kbps = 0) }
+  }
+
+  /**
+   * 每一路每秒回報一次。只有一個編碼器，所以位元率跟著「最差的那一路」調整：
+   * 取所有連線中線路的最大佇列、最低實際速率、最差的網路狀態，合成一份報告給調整器。
+   */
+  private fun onSlotStats(route: Route, report: StreamingStatsReport) {
+    if (route !in active) return
+    lastReports[route] = report
+    updateSlot(route) {
+      it.copy(kbps = report.smoothedBitrate / 1000, networkOk = report.throughput != Throughput.INSUFFICIENT)
+    }
+    val liveRoutes = active.keys.filter { r -> slots[active[r]]?.state == SlotState.LIVE && lastReports[r] != null }
+    if (liveRoutes.isEmpty() || route != liveRoutes.first()) return
+    val reports = liveRoutes.mapNotNull { lastReports[it] }
+    val worst = reports.minBy { it.smoothedBitrate }
+    val combined = worst.copy(
+      queueBytesOut = reports.maxOf { it.queueBytesOut },
+      queueCongestionPercent = reports.maxOf { it.queueCongestionPercent },
+      throughput = if (reports.any { it.throughput == Throughput.INSUFFICIENT }) Throughput.INSUFFICIENT else worst.throughput,
+    )
+    bitrateAdapter.onStreamingStats(combined)
+    bitrateKbps = combined.smoothedBitrate / 1000
+    networkOk = combined.throughput != Throughput.INSUFFICIENT
   }
 
   // ---------- 錄影 ----------
@@ -403,51 +558,7 @@ class StreamController(private val app: Context) : ConnectChecker {
     })
   }
 
-  // ---------- ConnectChecker（背景執行緒呼叫） ----------
-
-  override fun onConnectionStarted(url: String) {
-    main.post { bitrateAdapter.reset() }
-  }
-
-  override fun onConnectionSuccess() {
-    main.post {
-      if (liveStartAt == 0L) liveStartAt = SystemClock.elapsedRealtime()
-      link = LinkState.LIVE
-      tick()
-    }
-  }
-
-  override fun onConnectionFailed(reason: String) {
-    main.post {
-      if (link == LinkState.IDLE) return@post
-      if (stream.getStreamClient().reTry(5000, reason, null)) {
-        link = LinkState.RETRYING
-        message = "連線中斷，正在重新連線…"
-      } else {
-        stopStream()
-        message = "連線失敗：$reason"
-      }
-    }
-  }
-
-  override fun onDisconnect() {
-    main.post { bitrateKbps = 0 }
-  }
-
-  override fun onAuthError() {
-    main.post {
-      stopStream()
-      message = "驗證失敗，請檢查串流金鑰"
-    }
-  }
-
-  override fun onAuthSuccess() {}
-
-  override fun onStreamingStats(report: StreamingStatsReport) {
-    main.post {
-      bitrateAdapter.onStreamingStats(report)
-      bitrateKbps = report.smoothedBitrate / 1000
-      networkOk = report.throughput != Throughput.INSUFFICIENT
-    }
+  companion object {
+    const val KEY_CAMERA = "CAMERA"
   }
 }

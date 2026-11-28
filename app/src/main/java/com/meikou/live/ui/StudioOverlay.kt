@@ -42,16 +42,21 @@ private fun modeInfo(c: StreamController, mode: Mode): ModeInfo {
   val orient = if (q.portrait) "直式" else "橫式"
   return when (mode) {
     Mode.LIVE -> {
-      val d = c.activeDestination
+      val list = c.enabledDestinations
+      val missing = list.firstOrNull { !it.isConfigured }
       ModeInfo(
-        pill = "${d?.platform?.label ?: "未選平台"} · ${q.summary} · $orient",
+        pill = when (list.size) {
+          0 -> "未選平台"
+          1 -> list[0].platform.label
+          else -> "${list.size} 個平台"
+        } + " · ${q.summary} · $orient",
         status = when {
-          d == null -> "請先選一個直播平台"
-          !d.isConfigured -> "${d.platform.label} 還沒填串流金鑰"
-          else -> "準備好了 · ${d.platform.label}"
+          list.isEmpty() -> "請先選一個直播平台"
+          missing != null -> "${missing.platform.label} 還沒填串流金鑰"
+          else -> "準備好了 · " + list.joinToString("、") { it.platform.label }
         },
-        statusOk = d?.isConfigured == true,
-        caption = "點一下開始直播",
+        statusOk = list.isNotEmpty() && missing == null,
+        caption = if (list.size > 1) "點一下同時開始 ${list.size} 個平台的直播" else "點一下開始直播",
       )
     }
     Mode.REC -> ModeInfo(
@@ -62,10 +67,15 @@ private fun modeInfo(c: StreamController, mode: Mode): ModeInfo {
     )
     Mode.CAM -> {
       val url = c.cameraLink.url
+      val link = c.cameraLink
       ModeInfo(
-        pill = "SRT · ${c.cameraLink.name}",
-        status = if (url.isBlank()) "還沒設定導播機位址" else "導播機：" + url.removePrefix("srt://").substringBefore('?'),
-        statusOk = url.isNotBlank(),
+        pill = "SRT · ${link.name}",
+        status = when {
+          url.isBlank() -> "點下方按鈕搜尋或掃描導播機"
+          link.hasTally -> "上次連線：" + link.studioName.ifBlank { link.ctlHost } + " · " + link.name
+          else -> "導播機：" + url.removePrefix("srt://").substringBefore('?')
+        },
+        statusOk = true,
         caption = "把這支手機當成 Meikou Live Studio 的攝影機",
       )
     }

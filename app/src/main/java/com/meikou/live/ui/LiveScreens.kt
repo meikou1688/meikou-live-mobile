@@ -1,11 +1,13 @@
 package com.meikou.live.ui
 
+import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -28,59 +31,90 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.meikou.live.CameraLink
+import com.meikou.live.ChatMessage
+import com.meikou.live.ChatSource
 import com.meikou.live.LinkState
 import com.meikou.live.R
+import com.meikou.live.SlotState
+import com.meikou.live.SlotStatus
 import com.meikou.live.StreamController
+import com.meikou.live.StudioCam
+import com.meikou.live.StudioInfo
+import com.meikou.live.StudioLink
+import com.meikou.live.TallyState
 import com.meikou.live.Target
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val Amber = Color(0xFFF2A33A)
 
 // ---------------- 直播中 ----------------
 
 @Composable
 fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: () -> Unit, onEnd: () -> Unit) {
-  val status: @Composable () -> Unit = {
-    LiveBadge(c.liveSeconds, c.link == LinkState.RETRYING, c.link == LinkState.CONNECTING)
-  }
-  val pills: @Composable () -> Unit = {
-    Pill("${c.targetLabel} 直播中", dot = if (c.link == LinkState.LIVE) C.Red else C.Border)
-    NetworkPill(c)
-  }
-  if (!landscape) {
-    Box(Modifier.fillMaxSize()) {
-      Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        status()
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { pills() }
+  val header: @Composable () -> Unit = {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LiveBadge(c.liveSeconds, c.link == LinkState.RETRYING, c.link == LinkState.CONNECTING)
+        ViewersPill(c)
       }
       Row(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-          .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(C.Bg)
-          .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        LiveTools(c, onEffects)
-        EndButton(onEnd, Modifier.padding(top = 1.dp))
+        c.slots.values.forEach { SlotPill(it) }
+        NetworkPill(c)
+      }
+    }
+  }
+  val showChat = c.chatConfig.show && (c.chat.messages.isNotEmpty() || c.chat.status.isNotEmpty())
+
+  if (!landscape) {
+    Box(Modifier.fillMaxSize()) {
+      Box(Modifier.padding(16.dp)) { header() }
+      Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        if (showChat) ChatPanel(c, Modifier.padding(start = 12.dp, end = 72.dp, bottom = 10.dp).fillMaxWidth())
+        Row(
+          Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(C.Bg)
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.Top,
+        ) {
+          LiveTools(c, onEffects)
+          EndButton(onEnd, Modifier.padding(top = 1.dp))
+        }
       }
     }
   } else {
     Box(Modifier.fillMaxSize()) {
-      Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        status(); pills()
+      Box(Modifier.padding(16.dp)) { header() }
+      if (showChat) {
+        ChatPanel(c, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp).widthIn(max = 340.dp))
       }
       Column(
         Modifier.align(Alignment.CenterEnd).width(92.dp).fillMaxHeight()
@@ -93,6 +127,58 @@ fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: () -> Unit, 
         LabeledIcon(R.drawable.ic_stop, "結束", onEnd, bg = C.Red, tint = Color.White)
       }
     }
+  }
+}
+
+@Composable
+private fun ViewersPill(c: StreamController) {
+  val total = c.chat.totalViewers ?: return
+  val detail = if (c.chat.viewers.size > 1) {
+    "  " + c.chat.viewers.entries.joinToString(" · ") { "${it.key.short} ${it.value}" }
+  } else ""
+  Pill("$total$detail", icon = R.drawable.ic_eye)
+}
+
+@Composable
+private fun SlotPill(s: SlotStatus) {
+  val (dot, suffix) = when (s.state) {
+    SlotState.LIVE -> C.Red to ""
+    SlotState.CONNECTING -> C.Border to " 連線中"
+    SlotState.RETRYING -> Amber to " 重連中"
+    SlotState.FAILED -> Color(0xFF6B7078) to " 失敗"
+  }
+  Pill(s.label + suffix, dot = dot, color = if (s.state == SlotState.FAILED) C.Muted else C.Text)
+}
+
+@Composable
+private fun ChatPanel(c: StreamController, modifier: Modifier) {
+  val problems = c.chat.status.filterValues { it != "已連上留言" }
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    problems.forEach { (src, text) ->
+      Text(
+        "${src.short} · $text", color = C.Muted, fontSize = 11.sp, maxLines = 2,
+        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x990E0F12)).padding(horizontal = 10.dp, vertical = 4.dp),
+      )
+    }
+    c.chat.messages.takeLast(6).forEach { ChatBubble(it) }
+  }
+}
+
+@Composable
+private fun ChatBubble(m: ChatMessage) {
+  Row(
+    Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x9E0E0F12)).padding(horizontal = 10.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.Top,
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Box(
+      Modifier.padding(top = 2.dp).clip(RoundedCornerShape(4.dp))
+        .background(if (m.source == ChatSource.YOUTUBE) C.Red else C.Blue).padding(horizontal = 4.dp, vertical = 1.dp),
+    ) { Text(m.source.short, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+    Text(
+      buildString { append(m.author); append("　"); append(m.text) },
+      color = C.Text, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 
@@ -125,23 +211,35 @@ private fun NetworkPill(c: StreamController) {
     c.networkOk -> "網路良好 · %.1f Mbps".format(mbps)
     else -> "網路不穩 · %.1f Mbps".format(mbps)
   }
-  Pill(text, icon = R.drawable.ic_signal, color = if (c.networkOk || c.link != LinkState.LIVE) C.Text else Color(0xFFF2A33A))
+  Pill(text, icon = R.drawable.ic_signal, color = if (c.networkOk || c.link != LinkState.LIVE) C.Text else Amber)
 }
 
 // ---------------- 導播機攝影機（連線中） ----------------
 
 @Composable
 fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () -> Unit, onDim: () -> Unit) {
+  val tally = c.studio.tally
+  val tallyColor = when (tally) {
+    TallyState.PROGRAM -> C.Red
+    TallyState.PREVIEW -> C.Green
+    else -> null
+  }
   Box(Modifier.fillMaxSize()) {
+    // Tally：播出紅框、預覽綠框
+    if (tallyColor != null) Box(Modifier.fillMaxSize().border(8.dp, tallyColor))
+
     Row(
-      Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+      Modifier.align(Alignment.TopCenter).padding(top = 14.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
       Box(
         Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(C.Glass).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
       ) { Text(c.cameraLink.name, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+      if (c.cameraLink.hasTally) TallyBadge(c)
     }
+
     val linkText = when (c.link) {
       LinkState.CONNECTING -> "正在連線導播機…"
       LinkState.RETRYING -> "連線中斷，重新連線中…"
@@ -154,7 +252,7 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(if (linkOk) C.Green else Color(0xFFF2A33A)))
+        Box(Modifier.size(7.dp).clip(CircleShape).background(if (linkOk) C.Green else Amber))
         Text(linkText, color = C.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
       }
     }
@@ -177,15 +275,33 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
       }
     }
     if (landscape) {
-      Box(Modifier.align(Alignment.BottomStart).padding(16.dp)) { info() }
-      Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { buttons() }
+      Box(Modifier.align(Alignment.BottomStart).padding(18.dp)) { info() }
+      Box(Modifier.align(Alignment.BottomEnd).padding(18.dp)) { buttons() }
     } else {
       Column(
-        Modifier.align(Alignment.BottomCenter).padding(16.dp),
+        Modifier.align(Alignment.BottomCenter).padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) { info(); buttons() }
     }
+  }
+}
+
+@Composable
+private fun TallyBadge(c: StreamController) {
+  val (bg, text) = when {
+    !c.studio.tallyConnected -> Color(0xB80E0F12) to "Tally 未連線"
+    c.studio.tally == TallyState.PROGRAM -> C.Red to "播出中 PGM"
+    c.studio.tally == TallyState.PREVIEW -> Color(0xFF1E8C55) to "預覽中 PVW"
+    else -> Color(0xB80E0F12) to "待命"
+  }
+  Row(
+    Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(bg).padding(horizontal = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Box(Modifier.size(7.dp).clip(CircleShape).background(Color.White))
+    Text(text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
   }
 }
 
@@ -206,7 +322,7 @@ fun SheetFrame(
     val shape = if (landscape) RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
                 else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val frame = if (landscape) Modifier.align(Alignment.CenterEnd).width(380.dp).fillMaxHeight()
-                else Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 620.dp)
+                else Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 640.dp)
     Column(
       frame.clip(shape).background(C.Bg)
         .clickable(remember { MutableInteractionSource() }, null) {}
@@ -235,9 +351,57 @@ fun SheetHeader(title: String, onClose: () -> Unit) {
 
 @Composable
 fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit, onEnd: () -> Unit) {
-  var url by remember { mutableStateOf(c.cameraLink.url) }
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  var manual by remember { mutableStateOf(false) }
+  var url by remember { mutableStateOf(if (c.cameraLink.hasTally) "" else c.cameraLink.url) }
   var name by remember { mutableStateOf(c.cameraLink.name) }
+  var busy by remember { mutableStateOf<String?>(null) }
   val connected = c.link != LinkState.IDLE && c.target == Target.CAMERA
+
+  // 面板打開、還沒連線時持續搜尋區網裡的導播機
+  DisposableEffect(connected) {
+    if (!connected) c.studio.startDiscovery()
+    onDispose { c.studio.stopDiscovery() }
+  }
+
+  fun connect(link: CameraLink) {
+    c.updateCameraLink(link)
+    c.startCameraLink()
+    if (c.link != LinkState.IDLE) onClose()
+  }
+
+  fun connectStudio(studio: StudioInfo, cam: StudioCam) = connect(
+    CameraLink(
+      url = "srt://${studio.host}:${cam.port}", name = cam.name,
+      ctlHost = studio.host, ctlPort = studio.ctl, camId = cam.id, studioName = studio.name,
+    ),
+  )
+
+  fun scanQr() {
+    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+    GmsBarcodeScanning.getClient(context, options).startScan()
+      .addOnSuccessListener { code ->
+        val qr = StudioLink.parseQr(code.rawValue.orEmpty())
+        if (qr == null) {
+          c.message = "這不是 Meikou Live Studio 的 QR Code"
+          return@addOnSuccessListener
+        }
+        busy = "正在連線導播機…"
+        scope.launch {
+          val host = withContext(Dispatchers.IO) { StudioLink.reachableHost(qr.hosts, qr.ctl) }
+          busy = null
+          if (host == null) {
+            c.message = "連不到導播機，請確認手機和電腦在同一個 Wi‑Fi，並允許防火牆"
+          } else {
+            connect(CameraLink("srt://$host:${qr.port}", qr.name, host, qr.ctl, qr.id, ""))
+          }
+        }
+      }
+      .addOnFailureListener { e ->
+        c.message = "無法開啟掃描器：${e.message ?: "需要 Google Play 服務"}"
+      }
+  }
 
   SheetFrame(landscape, onClose) {
     SheetHeader("導播機攝影機模式", onClose)
@@ -253,31 +417,90 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
           }
           Column(Modifier.weight(1f)) {
             val live = c.link == LinkState.LIVE
-            Text(if (live) "已連線" else "連線中…", color = if (live) C.Green else Color(0xFFF2A33A), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text("Meikou Live Studio · ${c.cameraLink.name}", color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(if (live) "已連線" else "連線中…", color = if (live) C.Green else Amber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+              listOf(c.cameraLink.studioName.ifBlank { "Meikou Live Studio" }, c.cameraLink.name).joinToString(" · "),
+              color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            )
           }
         }
+        Text(
+          when {
+            !c.cameraLink.hasTally -> "手動連線，沒有 Tally 燈號"
+            !c.studio.tallyConnected -> "Tally 連線中…"
+            else -> "Tally：" + when (c.studio.tally) {
+              TallyState.PROGRAM -> "播出中（紅框）"
+              TallyState.PREVIEW -> "預覽中（綠框）"
+              else -> "待命"
+            }
+          },
+          color = C.Muted, fontSize = 12.sp,
+        )
+        c.studio.tallyError?.let { Text(it, color = Amber, fontSize = 12.sp) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
           Text("SRT · ${c.quality.summary}", color = C.Muted, fontSize = 12.sp)
           GhostButton("中斷連線", onEnd)
         }
       }
-    } else {
+      return@SheetFrame
+    }
+
+    PrimaryButton("掃描 QR Code", ::scanQr, Modifier.fillMaxWidth(), bg = C.Blue, fg = Color.White, enabled = busy == null)
+    busy?.let { Text(it, color = C.Muted, fontSize = 13.sp) }
+
+    SectionLabel("搜尋到的導播機")
+    val studios = c.studio.studios
+    if (studios.isEmpty()) {
       Text(
-        "在 Meikou Live Studio 新增一個 SRT 輸入，把它的位址填在下面。手機和導播電腦要在同一個網路。",
+        "搜尋中…請確認手機和導播電腦連在同一個 Wi‑Fi，並已在 Meikou Live Studio 新增「手機攝影機」訊號源。",
         color = C.Muted, fontSize = 13.sp, lineHeight = 19.sp,
       )
-      Field(url, { url = it }, "導播機 SRT 位址", Modifier.fillMaxWidth(), placeholder = "srt://192.168.1.20:9000")
+    } else {
+      studios.forEach { s ->
+        Column(
+          Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Text("${s.name} · ${s.host}", color = C.Muted, fontSize = 12.sp)
+          if (s.cams.isEmpty()) {
+            Text("這台導播機還沒有手機攝影機訊號源，請在 Studio 按「＋ 新增訊號源 → 手機攝影機」。", color = C.Text, fontSize = 13.sp, lineHeight = 19.sp)
+          }
+          s.cams.forEach { cam ->
+            Row(
+              Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp))
+                .clickable(role = Role.Button) { connectStudio(s, cam) },
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Icon(painterResource(R.drawable.ic_broadcast), null, tint = C.Text, modifier = Modifier.size(20.dp))
+              Column(Modifier.weight(1f)) {
+                Text(cam.name, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (cam.busy) "已有其他手機連著" else "SRT 埠 ${cam.port}", color = if (cam.busy) Amber else C.Muted, fontSize = 12.sp)
+              }
+              Text("連線", color = C.Blue, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+          }
+        }
+      }
+    }
+
+    Text(
+      if (manual) "收起手動輸入" else "手動輸入 SRT 位址",
+      color = C.Muted, fontSize = 13.sp,
+      modifier = Modifier.clickable(role = Role.Button) { manual = !manual }.padding(vertical = 6.dp),
+    )
+    if (manual) {
+      Field(url, { url = it }, "導播機 SRT 位址", Modifier.fillMaxWidth(), placeholder = "srt://192.168.1.20:9001")
       Field(name, { name = it.take(16) }, "攝影機名稱", Modifier.fillMaxWidth(), placeholder = "CAM 1")
-      Text("畫質：${c.quality.summary} · ${if (c.quality.portrait) "直式" else "橫式"}（可在「設定」修改）", color = C.Muted, fontSize = 12.sp)
+      Text("手動連線只送畫面，沒有 Tally 燈號。", color = C.Muted, fontSize = 12.sp)
       PrimaryButton(
-        "連線", onClick = {
-          c.updateCameraLink(CameraLink(url.trim(), name.trim().ifEmpty { "CAM 1" }))
-          c.startCameraLink()
-          if (c.link != LinkState.IDLE) onClose()
-        },
-        modifier = Modifier.fillMaxWidth(), bg = C.Blue, fg = Color.White,
+        "連線", onClick = { connect(CameraLink(url.trim(), name.trim().ifEmpty { "CAM 1" })) },
+        modifier = Modifier.fillMaxWidth(), bg = C.Surface2, fg = C.Text,
       )
     }
+    Text(
+      "畫質：${c.quality.summary} · ${if (c.quality.portrait) "直式" else "橫式"}（可在「設定」修改）。裝置：${Build.MODEL}",
+      color = C.Muted, fontSize = 12.sp,
+    )
   }
 }

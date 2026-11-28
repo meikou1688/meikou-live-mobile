@@ -60,12 +60,39 @@ data class Quality(
     }
 
   val summary get() = "${resolution.label} ${fps}fps"
+
+  /** 同時推 n 個平台需要的上傳頻寬（Mbps，含音訊與 25% 餘裕） */
+  fun uploadMbps(n: Int): Float = n * (maxVideoBitrate + 128_000) * 1.25f / 1_000_000f
 }
 
+/** 導播機攝影機模式的連線資訊（掃 QR Code 或區網搜尋時會帶入 Tally 用的欄位） */
 data class CameraLink(
   val url: String = "",
   val name: String = "CAM 1",
-)
+  /** Meikou Live Studio 的 Tally 連線（TCP），沒有時就只送畫面 */
+  val ctlHost: String = "",
+  val ctlPort: Int = 0,
+  val camId: String = "",
+  val studioName: String = "",
+) {
+  val hasTally get() = ctlHost.isNotBlank() && ctlPort > 0 && camId.isNotBlank()
+}
+
+/** 留言與觀看人數 */
+data class ChatConfig(
+  val show: Boolean = true,
+  val ytApiKey: String = "",
+  val ytChannelId: String = "",
+  val ytChannelTitle: String = "",
+  /** 不公開／私人直播搜尋不到，需要手動貼直播網址 */
+  val ytLiveUrl: String = "",
+  val fbPageId: String = "",
+  val fbPageName: String = "",
+  val fbPageToken: String = "",
+) {
+  val ytReady get() = ytApiKey.isNotBlank() && (ytChannelId.isNotBlank() || ytLiveUrl.isNotBlank())
+  val fbReady get() = fbPageId.isNotBlank() && fbPageToken.isNotBlank()
+}
 
 class SettingsStore(context: Context) {
   private val prefs = context.getSharedPreferences("meikou_live", Context.MODE_PRIVATE)
@@ -109,9 +136,33 @@ class SettingsStore(context: Context) {
   fun loadCameraLink() = CameraLink(
     url = prefs.getString("cam_url", "") ?: "",
     name = prefs.getString("cam_name", "CAM 1") ?: "CAM 1",
+    ctlHost = prefs.getString("cam_ctl_host", "") ?: "",
+    ctlPort = prefs.getInt("cam_ctl_port", 0),
+    camId = prefs.getString("cam_id", "") ?: "",
+    studioName = prefs.getString("cam_studio", "") ?: "",
   )
 
   fun saveCameraLink(c: CameraLink) {
-    prefs.edit().putString("cam_url", c.url).putString("cam_name", c.name).apply()
+    prefs.edit().putString("cam_url", c.url).putString("cam_name", c.name)
+      .putString("cam_ctl_host", c.ctlHost).putInt("cam_ctl_port", c.ctlPort)
+      .putString("cam_id", c.camId).putString("cam_studio", c.studioName).apply()
+  }
+
+  fun loadChat() = ChatConfig(
+    show = prefs.getBoolean("chat_show", true),
+    ytApiKey = prefs.getString("yt_key", "") ?: "",
+    ytChannelId = prefs.getString("yt_channel", "") ?: "",
+    ytChannelTitle = prefs.getString("yt_channel_title", "") ?: "",
+    ytLiveUrl = prefs.getString("yt_live_url", "") ?: "",
+    fbPageId = prefs.getString("fb_page", "") ?: "",
+    fbPageName = prefs.getString("fb_page_name", "") ?: "",
+    fbPageToken = prefs.getString("fb_token", "") ?: "",
+  )
+
+  fun saveChat(c: ChatConfig) {
+    prefs.edit().putBoolean("chat_show", c.show).putString("yt_key", c.ytApiKey)
+      .putString("yt_channel", c.ytChannelId).putString("yt_channel_title", c.ytChannelTitle)
+      .putString("yt_live_url", c.ytLiveUrl).putString("fb_page", c.fbPageId)
+      .putString("fb_page_name", c.fbPageName).putString("fb_token", c.fbPageToken).apply()
   }
 }
