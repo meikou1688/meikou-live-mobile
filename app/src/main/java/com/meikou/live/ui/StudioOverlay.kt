@@ -1,6 +1,30 @@
 package com.meikou.live.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -103,93 +127,195 @@ fun StudioOverlay(
   }
   val modeLocked = c.isRecording // 錄影中不能切模式
 
+  // 控制面板可以收起來，只留一個小按鈕（直式往下滑、橫式往右滑；點小按鈕或反方向滑叫回來）
+  var collapsed by rememberSaveable { mutableStateOf(false) }
+  val safe = WindowInsets.safeDrawing
+
   if (!landscape) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-      // 右側工具在上方列與下方控制面板（約 300dp）之間
-      val labels = maxHeight >= labeledColumnHeight(4, 14.dp, extra = 76.dp + 300.dp)
-      // 上方列
-      Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        GlassIcon(R.drawable.ic_tune, "設定", onSettings)
-        SelectorPill(info.pill, onPill, Modifier.weight(1f, fill = false).padding(horizontal = 10.dp))
-        GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera)
+      // 右側工具在上方列與下方控制面板（約 200dp）之間
+      val labels = maxHeight >= labeledColumnHeight(4, 14.dp, extra = 76.dp + 210.dp)
+      Box(Modifier.fillMaxSize().windowInsetsPadding(safe)) {
+        // 上方列
+        Row(
+          Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          GlassIcon(R.drawable.ic_tune, "設定", onSettings)
+          SelectorPill(info.pill, onPill, Modifier.weight(1f, fill = false).padding(horizontal = 10.dp))
+          GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera)
+        }
+        if (c.isRecording) RecBadge(c.recSeconds, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
+
+        // 右側工具
+        Column(
+          Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 12.dp),
+          verticalArrangement = Arrangement.spacedBy(14.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) { SideTools(c, onEffects, labels) }
       }
-      if (c.isRecording) RecBadge(c.recSeconds, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
 
-      // 右側工具
-      Column(
-        Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) { SideTools(c, onEffects, labels) }
-
-      // 下方控制面板
-      Column(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-          .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(C.Bg)
-          .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+      // 下方控制面板：半透明、貼齊螢幕底部，往下滑收起
+      AnimatedVisibility(
+        !collapsed, Modifier.align(Alignment.BottomCenter),
+        enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
       ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-          Image(painterResource(R.drawable.logo_wordmark), "Meikou Live Studio", Modifier.height(22.dp), contentScale = ContentScale.FillHeight)
-          StatusLine(info)
+        Column(
+          Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(C.Panel)
+            .swipe(vertical = true, towardsPositive = true) { collapsed = true }
+            .windowInsetsPadding(safe.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Handle(vertical = false) { collapsed = true }
+          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Image(painterResource(R.drawable.logo_wordmark), "Meikou Live Studio", Modifier.height(20.dp), contentScale = ContentScale.FillHeight)
+            StatusLine(info)
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(30.dp)) {
+            Mode.entries.forEach { m -> ModeTab(m, m == mode, enabled = !modeLocked) { onMode(m) } }
+          }
+          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            SquareButton(R.drawable.ic_folder, "相簿", onGallery, size = 48)
+            BigButton(mode, c.isRecording, onBig, size = 70)
+            SquareButton(R.drawable.ic_layers, "疊加圖層", { onEffects(EffectsTab.IMAGE) }, size = 48)
+          }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(30.dp)) {
-          Mode.entries.forEach { m -> ModeTab(m, m == mode, enabled = !modeLocked) { onMode(m) } }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-          SquareButton(R.drawable.ic_folder, "相簿", onGallery)
-          BigButton(mode, c.isRecording, onBig)
-          SquareButton(R.drawable.ic_layers, "疊加圖層", { onEffects(EffectsTab.IMAGE) })
-        }
-        Text(info.caption, color = C.Muted, fontSize = 12.sp)
+      }
+      AnimatedVisibility(
+        collapsed, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safe).padding(bottom = 10.dp),
+        enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut(),
+      ) {
+        ExpandButton(vertical = false, recording = c.isRecording) { collapsed = false }
       }
     }
   } else {
     Box(Modifier.fillMaxSize()) {
-      // 左側：細長半透明工具列（只有圖示），不擋畫面
-      SlimToolbar(c, onSettings, onEffects, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 12.dp))
-      // 中間上方：平台 + 翻轉
-      Row(
-        Modifier.align(Alignment.TopCenter).padding(top = 12.dp, end = 120.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        SelectorPill(info.pill, onPill)
-        GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera)
+      Box(Modifier.fillMaxSize().windowInsetsPadding(safe)) {
+        // 左側：細長半透明工具列（只有圖示），不擋畫面
+        SlimToolbar(c, onSettings, onEffects, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 12.dp))
+        // 中間上方：平台 + 翻轉
+        val endGap = if (collapsed) 40.dp else 120.dp
+        Row(
+          Modifier.align(Alignment.TopCenter).padding(top = 12.dp, end = endGap),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          SelectorPill(info.pill, onPill)
+          GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera)
+        }
+        if (c.isRecording) RecBadge(c.recSeconds, Modifier.align(Alignment.TopCenter).padding(top = 64.dp, end = endGap))
+        // 左下狀態
+        Row(
+          Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 14.dp)
+            .clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(horizontal = 12.dp, vertical = 7.dp),
+        ) { StatusLine(info) }
       }
-      if (c.isRecording) RecBadge(c.recSeconds, Modifier.align(Alignment.TopCenter).padding(top = 64.dp, end = 120.dp))
-      // 左下狀態
-      Row(
-        Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 14.dp)
-          .clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(horizontal = 12.dp, vertical = 7.dp),
-      ) { StatusLine(info) }
 
-      // 右側控制面板
-      Column(
-        Modifier.align(Alignment.CenterEnd).width(120.dp).fillMaxHeight()
-          .clip(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)).background(C.Bg)
-          .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
+      // 右側控制面板：半透明、貼齊螢幕右邊，往右滑收起
+      AnimatedVisibility(
+        !collapsed, Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+        enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut(),
       ) {
-        Image(painterResource(R.drawable.logo_round), "Meikou Live Studio", Modifier.size(34.dp))
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Mode.entries.forEach { m -> ModeTab(m, m == mode, enabled = !modeLocked, vertical = true) { onMode(m) } }
+        Row(
+          Modifier.fillMaxHeight()
+            .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)).background(C.Panel)
+            .swipe(vertical = false, towardsPositive = true) { collapsed = true }
+            .windowInsetsPadding(safe.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Handle(vertical = true) { collapsed = true }
+          Column(
+            Modifier.width(100.dp).fillMaxHeight().padding(top = 12.dp, bottom = 12.dp, end = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Image(painterResource(R.drawable.logo_round), "Meikou Live Studio", Modifier.size(34.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Mode.entries.forEach { m -> ModeTab(m, m == mode, enabled = !modeLocked, vertical = true) { onMode(m) } }
+            }
+            BigButton(mode, c.isRecording, onBig, size = 72)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              SquareButton(R.drawable.ic_folder, "相簿", onGallery, size = 42)
+              SquareButton(R.drawable.ic_layers, "疊加圖層", { onEffects(EffectsTab.IMAGE) }, size = 42)
+            }
+          }
         }
-        BigButton(mode, c.isRecording, onBig, size = 76)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SquareButton(R.drawable.ic_folder, "相簿", onGallery, size = 44)
-          SquareButton(R.drawable.ic_layers, "疊加圖層", { onEffects(EffectsTab.IMAGE) }, size = 44)
-        }
+      }
+      AnimatedVisibility(
+        collapsed, Modifier.align(Alignment.CenterEnd).windowInsetsPadding(safe.only(WindowInsetsSides.End)),
+        enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut(),
+      ) {
+        ExpandButton(vertical = true, recording = c.isRecording) { collapsed = false }
       }
     }
   }
 }
+
+/** 面板上方（直式）或左邊（橫式）的小把手：點一下或拖動都會收起 */
+@Composable
+private fun Handle(vertical: Boolean, onClick: () -> Unit) {
+  Box(
+    Modifier.clickable(role = Role.Button, onClick = onClick)
+      .semantics { contentDescription = "收起控制列" }
+      .padding(if (vertical) PaddingValues(horizontal = 7.dp, vertical = 24.dp) else PaddingValues(horizontal = 28.dp, vertical = 7.dp)),
+    contentAlignment = Alignment.Center,
+  ) {
+    Box(
+      Modifier.size(if (vertical) 4.dp else 36.dp, if (vertical) 36.dp else 4.dp)
+        .clip(CircleShape).background(Color(0x73FFFFFF)),
+    )
+  }
+}
+
+/** 收起後留下的小按鈕；錄影中加一個紅點提醒 */
+@Composable
+private fun ExpandButton(vertical: Boolean, recording: Boolean, onClick: () -> Unit) {
+  val shape = if (vertical) RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp) else RoundedCornerShape(16.dp)
+  Box(
+    Modifier.size(if (vertical) 34.dp else 60.dp, if (vertical) 60.dp else 32.dp)
+      .clip(shape).background(C.Panel)
+      .swipe(vertical = !vertical, towardsPositive = false, onSwipe = onClick)
+      .clickable(role = Role.Button, onClick = onClick)
+      .semantics { contentDescription = "打開控制列" },
+    contentAlignment = Alignment.Center,
+  ) {
+    // ic_chevron_down 轉 180° 朝上（直式）、轉 90° 朝左（橫式）
+    Icon(
+      painterResource(R.drawable.ic_chevron_down), null, tint = C.Text,
+      modifier = Modifier.size(20.dp).rotate(if (vertical) 90f else 180f),
+    )
+    if (recording) {
+      Box(
+        Modifier.align(if (vertical) Alignment.TopCenter else Alignment.CenterStart)
+          .padding(if (vertical) PaddingValues(top = 8.dp) else PaddingValues(start = 9.dp))
+          .size(7.dp).clip(CircleShape).background(C.Red),
+      )
+    }
+  }
+}
+
+/** 滑動手勢：超過 36dp 就觸發。towardsPositive = 往下（直）／往右（橫） */
+private fun Modifier.swipe(vertical: Boolean, towardsPositive: Boolean, onSwipe: () -> Unit): Modifier =
+  pointerInput(vertical, towardsPositive) {
+    val threshold = 36.dp.toPx()
+    val sign = if (towardsPositive) 1f else -1f
+    var total = 0f
+    if (vertical) {
+      detectVerticalDragGestures(
+        onDragStart = { total = 0f },
+        onDragEnd = { if (total * sign > threshold) onSwipe() },
+      ) { change, dy -> total += dy; change.consume() }
+    } else {
+      detectHorizontalDragGestures(
+        onDragStart = { total = 0f },
+        onDragEnd = { if (total * sign > threshold) onSwipe() },
+      ) { change, dx -> total += dx; change.consume() }
+    }
+  }
 
 /** 橫式用：一條細長半透明膠囊，按鈕沒有各自的底色 */
 @Composable
@@ -260,7 +386,7 @@ private fun StatusLine(info: ModeInfo) {
 private fun ModeTab(m: Mode, selected: Boolean, enabled: Boolean, vertical: Boolean = false, onClick: () -> Unit) {
   val accent = if (m == Mode.CAM) C.Blue else C.Red
   Box(
-    Modifier.height(if (vertical) 36.dp else 44.dp)
+    Modifier.height(if (vertical) 36.dp else 38.dp)
       .clickable(enabled = enabled || selected, role = Role.Tab, onClick = onClick)
       .padding(horizontal = 4.dp),
     contentAlignment = Alignment.Center,
@@ -275,7 +401,7 @@ private fun ModeTab(m: Mode, selected: Boolean, enabled: Boolean, vertical: Bool
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(m.label, color = if (selected) C.Text else C.Dim, fontSize = 15.sp,
           fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-        Box(Modifier.padding(top = 6.dp).width(28.dp).height(2.dp).background(if (selected) accent else Color.Transparent))
+        Box(Modifier.padding(top = 4.dp).width(28.dp).height(2.dp).background(if (selected) accent else Color.Transparent))
       }
     }
   }
@@ -311,7 +437,7 @@ private fun BigButton(mode: Mode, recording: Boolean, onClick: () -> Unit, size:
 @Composable
 private fun SquareButton(icon: Int, desc: String, onClick: () -> Unit, size: Int = 52) {
   Box(
-    Modifier.size(size.dp).clip(RoundedCornerShape(14.dp)).background(C.Surface2)
+    Modifier.size(size.dp).clip(RoundedCornerShape(14.dp)).background(C.PanelButton)
       .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = desc },
     contentAlignment = Alignment.Center,
   ) { Icon(painterResource(icon), null, tint = C.Text, modifier = Modifier.size(22.dp)) }

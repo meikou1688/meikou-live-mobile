@@ -101,7 +101,7 @@ fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: () -> Unit, 
         if (showChat) ChatPanel(c, Modifier.padding(start = 12.dp, end = 72.dp, bottom = 10.dp).fillMaxWidth())
         Row(
           Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(C.Bg)
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(C.Panel)
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.Top,
@@ -121,7 +121,7 @@ fun LiveOverlay(c: StreamController, landscape: Boolean, onEffects: () -> Unit, 
       }
       Column(
         Modifier.align(Alignment.CenterEnd).width(92.dp).fillMaxHeight()
-          .clip(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)).background(C.Bg)
+          .clip(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)).background(C.Panel)
           .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceEvenly,

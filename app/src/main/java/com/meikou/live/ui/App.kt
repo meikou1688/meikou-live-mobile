@@ -93,22 +93,23 @@ fun MeikouApp(
   Box(Modifier.fillMaxSize().background(Color.Black)) {
     CameraPreview(c, Modifier.fillMaxSize())
 
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-      when {
-        streaming && c.target == Target.CAMERA -> CameraLiveOverlay(
-          c, landscape,
-          onSettings = { sheet = Sheet.CAMERA },
-          onDim = { dimmed = true },
-        )
-        streaming -> LiveOverlay(c, landscape, onEffects = { openEffects(EffectsTab.BEAUTY) }, onEnd = { confirmEnd = true })
-        else -> StudioOverlay(
-          c, mode, landscape,
-          onMode = { mode = it },
-          onEffects = openEffects,
-          onSettings = { sheet = Sheet.DESTINATIONS },
-          onCamera = { sheet = Sheet.CAMERA },
-          onGallery = onOpenGallery,
-        )
+    if (!streaming) {
+      // 待機畫面自己處理安全區域，讓控制面板能貼齊螢幕邊緣
+      StudioOverlay(
+        c, mode, landscape,
+        onMode = { mode = it },
+        onEffects = openEffects,
+        onSettings = { sheet = Sheet.DESTINATIONS },
+        onCamera = { sheet = Sheet.CAMERA },
+        onGallery = onOpenGallery,
+      )
+    } else {
+      Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        if (c.target == Target.CAMERA) {
+          CameraLiveOverlay(c, landscape, onSettings = { sheet = Sheet.CAMERA }, onDim = { dimmed = true })
+        } else {
+          LiveOverlay(c, landscape, onEffects = { openEffects(EffectsTab.BEAUTY) }, onEnd = { confirmEnd = true })
+        }
       }
     }
 

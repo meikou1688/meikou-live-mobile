@@ -41,6 +41,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.AndroidViewModel
 import com.meikou.live.ui.C
 import com.meikou.live.ui.MeikouApp
@@ -75,6 +78,7 @@ class MainActivity : ComponentActivity() {
     )
     super.onCreate(savedInstanceState)
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    hideSystemBars()
     granted = hasPermissions()
 
     setContent {
@@ -106,6 +110,19 @@ class MainActivity : ComponentActivity() {
     super.onResume()
     // 從系統設定回來時重新檢查權限
     granted = hasPermissions()
+  }
+
+  // 全螢幕：隱藏狀態列和導覽列，從螢幕邊緣滑一下會暫時出現
+  private fun hideSystemBars() {
+    WindowCompat.getInsetsController(window, window.decorView).apply {
+      systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+      hide(WindowInsetsCompat.Type.systemBars())
+    }
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) hideSystemBars()
   }
 
   private fun setDim(dim: Boolean) {

@@ -57,6 +57,10 @@ object C {
   val Green = Color(0xFF34C27A)
   val Blue = Color(0xFF2F6FEB)
   val Glass = Color(0x9E0E0F12)
+  /** 下方／右側控制面板：半透明，看得到後面的畫面 */
+  val Panel = Color(0x8C0E0F12)
+  /** 面板上的方形按鈕底色（半透明白） */
+  val PanelButton = Color(0x24FFFFFF)
 }
 
 @Composable
