@@ -2,7 +2,7 @@
 
 Meikou Live Mobile 是免費、開源的手機直播 APP（Android），可以直接直播到 YouTube、Facebook、Twitch 或任何 RTMP / SRT 伺服器，也可以把手機當成 **Meikou Live Studio** 導播機的無線攝影機。
 
-## v0.2.1 功能
+## v0.3.0 功能
 
 | 分類 | 功能 |
 |---|---|
@@ -13,17 +13,18 @@ Meikou Live Mobile 是免費、開源的手機直播 APP（Android），可以�
 | 錄影 | 錄成 MP4，自動存到相簿 `Movies/Meikou Live Mobile` |
 | 美顏與濾鏡 | 磨皮、美白；原圖、清透、暖陽、冷調、黑白（刻意不做瘦臉、大眼） |
 | 疊加 | 下標（主標題＋副標題）、Logo 浮水印、自訂圖片，可選四個角落 |
-| 導播機攝影機模式 | 搭配 Meikou Live Studio：區網自動搜尋、掃 QR Code 連線、SRT 傳輸；Tally 燈號（播出紅框、預覽綠框）；AE/AF 鎖定、暗螢幕省電 |
+| 導播機攝影機模式 | 搭配 Meikou Live Studio：區網自動搜尋、掃 QR Code 連線、SRT 加密傳輸（AES-128）；Tally 燈號（播出紅框、預覽綠框）；AE/AF 鎖定、暗螢幕省電 |
+| 外網連線 | 手機在外面用 4G／5G 也能連回導播機：Studio 自動請路由器開埠（UPnP），或兩邊都裝 Tailscale；QR Code 裡的位址同時試連，在家在外都掃同一張 |
 | 其他 | 翻轉鏡頭、靜音、點畫面對焦、直式與橫式介面 |
 
 ## 和 Meikou Live Studio 的連線協定（v1）
 
 | 用途 | 傳輸 | 內容 |
 |---|---|---|
-| 搜尋導播機 | UDP 47800 廣播 | 手機送 `{"t":"discover","v":1}`，導播機回 `{"t":"studio","name","ctl","cams":[{"id","name","port","busy"}]}` |
-| 畫面 | SRT（導播機監聽，每台手機一個埠，從 9001 開始） | MPEG-TS（H.264＋AAC） |
-| Tally | TCP 47801，一行一個 JSON | 手機送 `{"t":"hello","id","name","device"}`，導播機推 `{"t":"tally","state":"pgm"|"pvw"|"off"}`，每 5 秒 `{"t":"ping"}` |
-| QR Code | | `meikoulive://cam?v=1&h=IP1,IP2&p=SRT埠&c=47801&id=訊號源ID&n=名稱` |
+| 搜尋導播機 | UDP 47800 廣播（只限同一個網路） | 手機送 `{"t":"discover","v":1}`，導播機回 `{"t":"studio","name","ctl","cams":[{"id","name","port","key","busy"}]}` |
+| 畫面 | SRT（導播機監聽，每台手機一個埠，從 9001 開始；`streamid`＋`passphrase`，AES-128） | MPEG-TS（H.264＋AAC） |
+| Tally | TCP 47801，一行一個 JSON | 手機送 `{"t":"hello","id","key","name","device"}`（密碼不符會被拒絕），導播機推 `{"t":"tally","state":"pgm"|"pvw"|"off"}`，每 5 秒 `{"t":"ping"}` |
+| QR Code | | `meikoulive://cam?v=1&h=區網IP,Tailscale IP,外網IP&p=SRT埠&c=47801&id=訊號源ID&k=密碼&n=名稱`，手機同時試連 `h` 裡的位址 |
 
 ## 還沒做的
 

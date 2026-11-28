@@ -31,6 +31,8 @@ import com.pedro.library.base.recording.RecordController
 import com.pedro.library.multiple.MultiStream
 import com.pedro.library.multiple.MultiType
 import com.pedro.library.util.QueueAwareBitrateAdapter
+import com.pedro.library.util.streamclient.SrtStreamClient
+import com.pedro.srt.srt.packets.control.handshake.EncryptionType
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -254,7 +256,8 @@ class StreamController(private val app: Context) {
       return
     }
     if (!beginSession(Target.CAMERA, cameraLink.name)) return
-    startSlot(KEY_CAMERA, cameraLink.name, url)
+    val streamId = cameraLink.camId.ifBlank { cameraLink.name }.ifBlank { "meikou" }
+    startSlot(KEY_CAMERA, cameraLink.name, srtWithStreamId(url, streamId, cameraLink.passphrase))
     if (cameraLink.hasTally) studio.startTally(cameraLink, android.os.Build.MODEL ?: "Android")
   }
 
@@ -279,8 +282,11 @@ class StreamController(private val app: Context) {
     val route = routeFor(key, url)
     active[route] = key
     slots = slots + (key to SlotStatus(label, SlotState.CONNECTING))
-    stream.getStreamClient(route.type, route.index).setReTries(10)
-    stream.startStream(route.type, route.index, url)
+    val client = stream.getStreamClient(route.type, route.index)
+    client.setReTries(10)
+    // 先清掉上一次的加密設定；這次的密碼由網址的 passphrase 帶入（RootEncoder 會自己讀）
+    (client as? SrtStreamClient)?.setPassphrase("0000000000", EncryptionType.NONE)
+    stream.startStream(route.type, route.index, if (route.type == MultiType.SRT) srtWithStreamId(url) else url)
   }
 
   fun stopStream() {

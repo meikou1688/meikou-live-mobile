@@ -50,11 +50,12 @@ class StudioLinkTest {
 
   @Test
   fun parsesStudioReply() {
-    val s = StudioLink.parseStudio("""{"t":"studio","v":1,"name":"PC","ctl":47801,"cams":[{"id":"a","name":"CAM","port":9002,"busy":true}]}""", "192.168.1.20")
+    val s = StudioLink.parseStudio("""{"t":"studio","v":1,"name":"PC","ctl":47801,"cams":[{"id":"a","name":"CAM","port":9002,"busy":true,"key":"k123456789"}]}""", "192.168.1.20")
     assertNotNull(s)
     assertEquals("192.168.1.20", s!!.host)
     assertEquals(9002, s.cams[0].port)
     assertTrue(s.cams[0].busy)
+    assertEquals("k123456789", s.cams[0].key)
     assertEquals(null, StudioLink.parseStudio("""{"t":"other"}""", "x"))
   }
 }
@@ -72,7 +73,7 @@ class TallyClientTest {
   fun receivesTallyStates() {
     val server = java.net.ServerSocket(0)
     val link = StudioLink { it() }
-    link.startTally(CameraLink("srt://127.0.0.1:9001", "CAM 1", "127.0.0.1", server.localPort, "in-7", "PC"), "TestPhone")
+    link.startTally(CameraLink("srt://127.0.0.1:9001", "CAM 1", "127.0.0.1", server.localPort, "in-7", "PC", "pass-1234567890"), "TestPhone")
 
     val sock = server.accept()
     val reader = sock.getInputStream().bufferedReader()
@@ -81,6 +82,7 @@ class TallyClientTest {
     assertEquals("hello", hello.getString("t"))
     assertEquals("in-7", hello.getString("id"))
     assertEquals("TestPhone", hello.getString("device"))
+    assertEquals("pass-1234567890", hello.getString("key"))
     assertTrue(waitUntil(2000) { link.tallyConnected })
 
     out.write("{\"t\":\"tally\",\"state\":\"pvw\"}\n".toByteArray()); out.flush()
@@ -98,5 +100,42 @@ class TallyClientTest {
     link.stopTally()
     again.close()
     server.close()
+  }
+}
+
+/** 外網連線：QR Code 裡的多個位址要同時試連；SRT 網址要有 streamid 和密碼 */
+class RemoteLinkTest {
+
+  @Test
+  fun picksReachableHostWithoutWaitingForDeadOnes() {
+    val server = java.net.ServerSocket(0)
+    thread { runCatching { while (true) server.accept().close() } }
+    val start = System.currentTimeMillis()
+    // 10.255.255.1 不會回應（模擬手機在外面時的區網位址），127.0.0.1 才連得到
+    val host = StudioLink.reachableHost(listOf("10.255.255.1", "127.0.0.1"), server.localPort, 4000)
+    val ms = System.currentTimeMillis() - start
+    server.close()
+    assertEquals("127.0.0.1", host)
+    assertTrue("等太久：$ms ms", ms < 2000)
+  }
+
+  @Test
+  fun noHostReachable() {
+    assertEquals(null, StudioLink.reachableHost(listOf("127.0.0.1"), 1, 1000))
+    assertEquals(null, StudioLink.reachableHost(emptyList(), 1, 1000))
+  }
+
+  @Test
+  fun srtUrlGetsStreamIdAndPassphrase() {
+    assertEquals("srt://1.2.3.4:9001?streamid=in-7&passphrase=abcdefghij12",
+      srtWithStreamId("srt://1.2.3.4:9001", "in-7", "abcdefghij12"))
+    assertEquals("srt://1.2.3.4:9001?streamid=meikou", srtWithStreamId("srt://1.2.3.4:9001"))
+    assertEquals("srt://h:1/live", srtWithStreamId("srt://h:1/live"))
+    assertEquals("srt://h:1?latency=200&streamid=x", srtWithStreamId("srt://h:1?latency=200&streamid=x"))
+    assertEquals("srt://h:1?latency=200&streamid=meikou", srtWithStreamId("srt://h:1?latency=200"))
+    assertEquals("rtmp://a/b/key", srtWithStreamId("rtmp://a/b/key"))
+    // 自訂平台：金鑰當 streamid
+    assertEquals("srt://h:9000?streamid=k1", Destination(Platform.CUSTOM, "srt://h:9000", "k1").endpoint())
+    assertEquals("srt://h:9000?streamid=meikou", Destination(Platform.CUSTOM, "srt://h:9000", "").endpoint())
   }
 }

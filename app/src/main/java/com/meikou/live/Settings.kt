@@ -22,7 +22,9 @@ data class Destination(
     get() = server.isNotBlank() && (platform == Platform.CUSTOM || key.isNotBlank())
 
   /** 實際推流網址 */
-  fun endpoint(): String {
+  fun endpoint(): String = srtWithStreamId(rawEndpoint())
+
+  private fun rawEndpoint(): String {
     val s = server.trim().trimEnd('/')
     val k = key.trim()
     if (k.isEmpty()) return s
@@ -74,6 +76,8 @@ data class CameraLink(
   val ctlPort: Int = 0,
   val camId: String = "",
   val studioName: String = "",
+  /** SRT 加密密碼（AES-128），Tally 也用它驗證 */
+  val passphrase: String = "",
 ) {
   val hasTally get() = ctlHost.isNotBlank() && ctlPort > 0 && camId.isNotBlank()
 }
@@ -140,12 +144,14 @@ class SettingsStore(context: Context) {
     ctlPort = prefs.getInt("cam_ctl_port", 0),
     camId = prefs.getString("cam_id", "") ?: "",
     studioName = prefs.getString("cam_studio", "") ?: "",
+    passphrase = prefs.getString("cam_pass", "") ?: "",
   )
 
   fun saveCameraLink(c: CameraLink) {
     prefs.edit().putString("cam_url", c.url).putString("cam_name", c.name)
       .putString("cam_ctl_host", c.ctlHost).putInt("cam_ctl_port", c.ctlPort)
-      .putString("cam_id", c.camId).putString("cam_studio", c.studioName).apply()
+      .putString("cam_id", c.camId).putString("cam_studio", c.studioName)
+      .putString("cam_pass", c.passphrase).apply()
   }
 
   fun loadChat() = ChatConfig(
@@ -165,4 +171,22 @@ class SettingsStore(context: Context) {
       .putString("yt_live_url", c.ytLiveUrl).putString("fb_page", c.fbPageId)
       .putString("fb_page_name", c.fbPageName).putString("fb_token", c.fbPageToken).apply()
   }
+}
+
+/**
+ * RootEncoder 的 SRT 網址一定要有 streamid（或路徑），沒有會直接拒絕連線。
+ * 沒寫的話補上 streamid=meikou；有密碼時加上 passphrase（AES-128）。
+ */
+fun srtWithStreamId(url: String, streamId: String = "meikou", passphrase: String = ""): String {
+  if (!url.startsWith("srt://", ignoreCase = true)) return url
+  var u = url
+  val afterHost = u.substringAfter("srt://").substringBefore('?')
+  val hasPath = afterHost.contains('/') && afterHost.substringAfter('/').isNotEmpty()
+  if (!hasPath && !u.contains("streamid=", ignoreCase = true)) {
+    u += (if (u.contains('?')) "&" else "?") + "streamid=" + java.net.URLEncoder.encode(streamId, "UTF-8")
+  }
+  if (passphrase.isNotEmpty() && !u.contains("passphrase=", ignoreCase = true)) {
+    u += "&passphrase=" + java.net.URLEncoder.encode(passphrase, "UTF-8")
+  }
+  return u
 }

@@ -18,13 +18,14 @@ import kotlin.concurrent.thread
 /**
  * 和 Meikou Live Studio 的區網協定（v1），對應 Studio 的 PhoneLink：
  *   搜尋  UDP 47800：廣播 {"t":"discover","v":1}，導播機回覆 {"t":"studio",…,"cams":[…]}
- *   Tally TCP 47801：送 {"t":"hello","id":…}，之後收 {"t":"tally","state":"pgm|pvw|off"}
- *   QR Code：meikoulive://cam?v=1&h=IP1,IP2&p=SRT埠&c=47801&id=uid&n=名稱
+ *   Tally TCP 47801：送 {"t":"hello","id":…,"key":密碼}，之後收 {"t":"tally","state":"pgm|pvw|off"}
+ *   QR Code：meikoulive://cam?v=1&h=IP1,IP2,外網IP&p=SRT埠&c=47801&id=uid&k=密碼&n=名稱
+ *   h 可能同時有區網、Tailscale、外網位址，手機同時試連，哪個先通用哪個。
  */
 
-data class StudioCam(val id: String, val name: String, val port: Int, val busy: Boolean)
+data class StudioCam(val id: String, val name: String, val port: Int, val busy: Boolean, val key: String = "")
 data class StudioInfo(val name: String, val host: String, val ctl: Int, val cams: List<StudioCam>)
-data class QrLink(val hosts: List<String>, val port: Int, val ctl: Int, val id: String, val name: String)
+data class QrLink(val hosts: List<String>, val port: Int, val ctl: Int, val id: String, val name: String, val key: String = "")
 
 enum class TallyState { UNKNOWN, OFF, PREVIEW, PROGRAM }
 
@@ -75,7 +76,7 @@ class StudioLink(private val post: (() -> Unit) -> Unit) {
             sock.connect(InetSocketAddress(link.ctlHost, link.ctlPort), 3000)
             sock.soTimeout = 15_000 // 導播機每 5 秒 ping 一次
             sock.tcpNoDelay = true
-            val hello = JSONObject().put("t", "hello").put("v", 1).put("id", link.camId)
+            val hello = JSONObject().put("t", "hello").put("v", 1).put("id", link.camId).put("key", link.passphrase)
               .put("name", link.name).put("device", device)
             sock.getOutputStream().write((hello.toString() + "\n").toByteArray())
             post { if (s == tallySession) { tallyConnected = true; tallyError = null } }
@@ -152,7 +153,7 @@ class StudioLink(private val post: (() -> Unit) -> Unit) {
       val cams = mutableListOf<StudioCam>()
       if (arr != null) for (i in 0 until arr.length()) {
         val c = arr.getJSONObject(i)
-        cams += StudioCam(c.optString("id"), c.optString("name"), c.optInt("port"), c.optBoolean("busy"))
+        cams += StudioCam(c.optString("id"), c.optString("name"), c.optInt("port"), c.optBoolean("busy"), c.optString("key"))
       }
       return StudioInfo(o.optString("name").ifBlank { host }, host, o.optInt("ctl", CONTROL_PORT), cams)
     }
@@ -180,16 +181,27 @@ class StudioLink(private val post: (() -> Unit) -> Unit) {
       val id = uri.getQueryParameter("id").orEmpty()
       if (hosts.isEmpty() || id.isEmpty()) return null
       return QrLink(hosts, port, uri.getQueryParameter("c")?.toIntOrNull() ?: CONTROL_PORT, id,
-        uri.getQueryParameter("n").orEmpty().ifBlank { "CAM" })
+        uri.getQueryParameter("n").orEmpty().ifBlank { "CAM" }, uri.getQueryParameter("k").orEmpty())
     }
 
-    /** 導播機可能有好幾個 IP，找出手機連得到的那一個（在背景執行緒呼叫） */
-    fun reachableHost(hosts: List<String>, port: Int): String? {
+    /**
+     * 導播機可能有好幾個位址（區網、Tailscale、外網），同時試連，回傳最先連上的那個
+     * （在背景執行緒呼叫）。手機在外面時區網位址會連不上，所以不能一個一個等。
+     */
+    fun reachableHost(hosts: List<String>, port: Int, timeoutMs: Int = 4000): String? {
+      if (hosts.isEmpty()) return null
+      val result = java.util.concurrent.atomic.AtomicReference<String?>(null)
+      val done = java.util.concurrent.CountDownLatch(1)
+      val left = java.util.concurrent.atomic.AtomicInteger(hosts.size)
       for (h in hosts) {
-        val ok = runCatching { Socket().use { it.connect(InetSocketAddress(h, port), 1500) } }.isSuccess
-        if (ok) return h
+        thread(name = "reach-$h", isDaemon = true) {
+          val ok = runCatching { Socket().use { it.connect(InetSocketAddress(h, port), timeoutMs) } }.isSuccess
+          if (ok && result.compareAndSet(null, h)) done.countDown()
+          if (left.decrementAndGet() == 0) done.countDown()
+        }
       }
-      return null
+      done.await(timeoutMs + 500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+      return result.get()
     }
   }
 }

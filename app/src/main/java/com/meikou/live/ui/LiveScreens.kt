@@ -356,6 +356,7 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
   var manual by remember { mutableStateOf(false) }
   var url by remember { mutableStateOf(if (c.cameraLink.hasTally) "" else c.cameraLink.url) }
   var name by remember { mutableStateOf(c.cameraLink.name) }
+  var pass by remember { mutableStateOf(if (c.cameraLink.hasTally) "" else c.cameraLink.passphrase) }
   var busy by remember { mutableStateOf<String?>(null) }
   val connected = c.link != LinkState.IDLE && c.target == Target.CAMERA
 
@@ -374,7 +375,7 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
   fun connectStudio(studio: StudioInfo, cam: StudioCam) = connect(
     CameraLink(
       url = "srt://${studio.host}:${cam.port}", name = cam.name,
-      ctlHost = studio.host, ctlPort = studio.ctl, camId = cam.id, studioName = studio.name,
+      ctlHost = studio.host, ctlPort = studio.ctl, camId = cam.id, studioName = studio.name, passphrase = cam.key,
     ),
   )
 
@@ -387,14 +388,14 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
           c.message = "這不是 Meikou Live Studio 的 QR Code"
           return@addOnSuccessListener
         }
-        busy = "正在連線導播機…"
+        busy = if (qr.hosts.size > 1) "正在連線導播機…（同時試 ${qr.hosts.size} 個位址）" else "正在連線導播機…"
         scope.launch {
           val host = withContext(Dispatchers.IO) { StudioLink.reachableHost(qr.hosts, qr.ctl) }
           busy = null
           if (host == null) {
-            c.message = "連不到導播機，請確認手機和電腦在同一個 Wi‑Fi，並允許防火牆"
+            c.message = "連不到導播機。手機在外面時，請在 Studio 勾選「外網連線」後重新掃描，或兩邊登入同一個 Tailscale"
           } else {
-            connect(CameraLink("srt://$host:${qr.port}", qr.name, host, qr.ctl, qr.id, ""))
+            connect(CameraLink("srt://$host:${qr.port}", qr.name, host, qr.ctl, qr.id, "", qr.key))
           }
         }
       }
@@ -452,7 +453,7 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
     val studios = c.studio.studios
     if (studios.isEmpty()) {
       Text(
-        "搜尋中…請確認手機和導播電腦連在同一個 Wi‑Fi，並已在 Meikou Live Studio 新增「手機攝影機」訊號源。",
+        "搜尋中…（只找得到同一個 Wi‑Fi 裡的導播機）\n手機在外面用 4G／5G 時，請改用上面的「掃描 QR Code」，並在 Studio 勾選「外網連線」。",
         color = C.Muted, fontSize = 13.sp, lineHeight = 19.sp,
       )
     } else {
@@ -492,9 +493,11 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
     if (manual) {
       Field(url, { url = it }, "導播機 SRT 位址", Modifier.fillMaxWidth(), placeholder = "srt://192.168.1.20:9001")
       Field(name, { name = it.take(16) }, "攝影機名稱", Modifier.fillMaxWidth(), placeholder = "CAM 1")
-      Text("手動連線只送畫面，沒有 Tally 燈號。", color = C.Muted, fontSize = 12.sp)
+      Field(pass, { pass = it.trim() }, "加密密碼（Studio 的手機攝影機要填）", Modifier.fillMaxWidth(), secret = true)
+      Text("手動連線只送畫面，沒有 Tally 燈號。密碼在 Studio 的 QR Code 裡，建議直接掃描。", color = C.Muted, fontSize = 12.sp)
+      if (pass.isNotEmpty() && pass.length !in 10..79) Text("密碼要 10 到 79 個字", color = Amber, fontSize = 12.sp)
       PrimaryButton(
-        "連線", onClick = { connect(CameraLink(url.trim(), name.trim().ifEmpty { "CAM 1" })) },
+        "連線", onClick = { connect(CameraLink(url.trim(), name.trim().ifEmpty { "CAM 1" }, passphrase = pass)) },
         modifier = Modifier.fillMaxWidth(), bg = C.Surface2, fg = C.Text,
       )
     }
