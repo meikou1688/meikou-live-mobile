@@ -84,3 +84,49 @@ object Lens {
     phys to separate
   }.getOrDefault(emptyList<Float>() to emptyList())
 }
+
+/** 鏡頭檢測：列出這支手機開放給一般 APP 的所有相機，方便判斷用得到哪幾顆實體鏡頭 */
+object LensReport {
+  private fun facingName(f: Int?) = when (f) {
+    CameraCharacteristics.LENS_FACING_BACK -> "後"
+    CameraCharacteristics.LENS_FACING_FRONT -> "前"
+    else -> "外接"
+  }
+
+  /** 35mm 等效焦距 ≈ 焦距 × 43.27 ÷ 感光元件對角線 */
+  private fun equivMm(ch: CameraCharacteristics): Int? {
+    val f = ch.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull() ?: return null
+    val s = ch.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE) ?: return null
+    val d = hypot(s.width, s.height)
+    return if (d > 0f) (f * 43.27f / d).toInt() else null
+  }
+
+  private fun describe(cm: CameraManager, id: String, indent: String): String {
+    val ch = cm.getCameraCharacteristics(id)
+    val mm = equivMm(ch)?.let { "約 ${it}mm" } ?: "焦距不明"
+    val caps = ch.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
+    val logical = Build.VERSION.SDK_INT >= 28 && caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA)
+    val zoom = if (Build.VERSION.SDK_INT >= 30) ch.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)?.let { " · 變焦 ${it.lower}–${it.upper}x" } ?: "" else ""
+    val level = when (ch.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)) {
+      CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY -> "LEGACY"
+      CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED -> "LIMITED"
+      CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL -> "FULL"
+      CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 -> "LEVEL_3"
+      else -> "EXTERNAL"
+    }
+    val sb = StringBuilder("${indent}相機 $id（${facingName(ch.get(CameraCharacteristics.LENS_FACING))}）$mm$zoom · $level" +
+      if (logical) " · 多鏡頭組合" else "")
+    if (Build.VERSION.SDK_INT >= 28) {
+      ch.physicalCameraIds.forEach { p ->
+        sb.append('\n').append(runCatching { describe(cm, p, "$indent    └ 實體 ") }.getOrDefault("$indent    └ 實體相機 $p（讀不到）"))
+      }
+    }
+    return sb.toString()
+  }
+
+  fun build(context: Context): String = runCatching {
+    val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+    "手機：${Build.MANUFACTURER} ${Build.MODEL}（Android ${Build.VERSION.RELEASE}）\n" +
+      cm.cameraIdList.joinToString("\n") { describe(cm, it, "") }
+  }.getOrElse { "讀取失敗：${it.message}" }
+}

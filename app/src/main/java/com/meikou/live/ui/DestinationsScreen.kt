@@ -144,6 +144,31 @@ fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> U
         color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, start = 2.dp))
 
       VSpace(22.dp)
+      SectionLabel("鏡頭")
+      var lensReport by remember { mutableStateOf<String?>(null) }
+      val ctx2 = androidx.compose.ui.platform.LocalContext.current
+      Card {
+        Row(
+          Modifier.fillMaxWidth().height(56.dp).clickable { lensReport = if (lensReport == null) com.meikou.live.LensReport.build(ctx2) else null },
+          verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text("鏡頭檢測", color = C.Text, fontSize = 15.sp)
+          Text(if (lensReport == null) "看這支手機開放哪幾顆  ›" else "收起", color = C.Muted, fontSize = 14.sp)
+        }
+        lensReport?.let { r ->
+          Divider()
+          Text(r, color = C.Text, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(vertical = 10.dp))
+          val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+          GhostButton("複製檢測結果", {
+            clip.setText(androidx.compose.ui.text.AnnotatedString(r)); c.message = "已複製，可以直接貼給我"
+          }, Modifier.fillMaxWidth().height(44.dp))
+          VSpace(10.dp)
+        }
+      }
+      Text("「多鏡頭組合」底下有列出「實體」的，就是 APP 能用變焦切換的實體鏡頭；只有一個後相機又沒有實體列表，代表廠商只開放主鏡頭，放大都是數位。",
+        color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, start = 2.dp))
+
+      VSpace(22.dp)
       SectionLabel(if (busy) "畫質（直播或錄影中無法修改）" else "畫質")
       Card {
         val q = c.quality
