@@ -112,7 +112,7 @@ object OverlayBitmaps {
     val main = lt.mainColor ?: dMain
     val subBg = lt.subColor ?: dSub
     val s = scale
-    val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    val bold = Fonts.bold
     val tPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 52f * s; typeface = bold }
     val sPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 34f * s; typeface = bold }
     val padX = 28f * s

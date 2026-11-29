@@ -88,4 +88,33 @@ class ControlsTest {
     // 每種小工具都有分類與預設文字
     WidgetType.entries.forEach { t -> assertTrue(t.name, t.textLabel == null || t.defText.isNotEmpty() || t == WidgetType.QR) }
   }
+
+  @Test fun animationEndsExactlyInPlace() {
+    val p = Placement(0.04f, 0.8f, 0.3f)
+    for (a in LayerAnim.entries) {
+      // 出現的最後一格、消失的第一格都剛好在原位
+      assertEquals(a.name, p, Anim.place(a, p, 0.1f, Anim.visibility(true, 1f), true, 1f).let { if (a == LayerAnim.POP) p else it })
+      assertEquals(1f, Anim.visibility(true, 1f), 1e-6f); assertEquals(0f, Anim.visibility(false, 1f), 1e-6f)
+      assertEquals(1f, Anim.visibility(false, 0f), 1e-6f); assertEquals(0f, Anim.visibility(true, 0f), 1e-6f)
+    }
+    // 由左滑入一開始完全在畫面外、由下滑入一開始在下面
+    val start = Anim.place(LayerAnim.SLIDE_LEFT, p, 0.1f, 0f, true, 0f)
+    assertTrue(start.x + start.w < 0f)
+    assertTrue(Anim.place(LayerAnim.SLIDE_UP, p, 0.1f, 0f, true, 0f).y > p.y + 0.1f)
+    // 彈出：結束時剛好 1 倍、中間會超過一點點（回彈）
+    assertEquals(1f, Anim.backOut(1f), 1e-5f)
+    assertTrue((1..9).any { Anim.backOut(it / 10f) > 1f })
+    val pop = Anim.place(LayerAnim.POP, p, 0.1f, 1f, true, 1f)
+    assertEquals(p.w, pop.w, 1e-4f); assertEquals(p.x, pop.x, 1e-4f)
+  }
+
+  @Test fun chatOptionsAndAnimSaved() {
+    val l = Layer("c", LayerKind.WIDGET, "聊天室", anim = LayerAnim.POP,
+      widget = WidgetSpec(WidgetType.CHAT, chatTheme = ChatTheme.NEON, showSource = false, showName = false, alignRight = true, fadeSec = 30, opacity = 0.5f))
+    assertEquals(listOf(l), LayerStore.fromJson(LayerStore.toJson(listOf(l))))
+    // 舊資料沒有 anim 欄位 → 淡入
+    assertEquals(LayerAnim.FADE, LayerStore.fromJson("""[{"id":"x","kind":"LOGO","name":"L"}]""")[0].anim)
+    assertEquals(LayerAnim.TYPE, defaultAnim(LayerKind.WIDGET, WidgetType.CAPTION_PLAIN))
+    assertEquals(LayerAnim.POP, defaultAnim(LayerKind.STICKER))
+  }
 }

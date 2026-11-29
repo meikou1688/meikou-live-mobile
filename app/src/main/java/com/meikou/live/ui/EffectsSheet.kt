@@ -242,10 +242,15 @@ private fun TextTab(c: StreamController, editingId: String?, onEditing: (String?
   ColorRow(if (style == LtStyle.PLAIN) "主標文字" else "主標顏色", mainColor, dMain) { mainColor = it }
   ColorRow(if (style == LtStyle.PLAIN || style == LtStyle.GOLD) "副標／強調色" else "副標顏色", subColor, dSub) { subColor = it }
 
+  var anim by remember(editingId) { mutableStateOf(editing?.anim ?: com.meikou.live.defaultAnim(LayerKind.TEXT)) }
+  SectionLabel("出現動畫")
+  ChipRow(com.meikou.live.LayerAnim.entries.filter { it != com.meikou.live.LayerAnim.TYPE }.map { it to it.label }, anim) {
+    anim = it; editing?.let { e -> c.setLayerAnim(e.id, it) }
+  }
   val ok = title.isNotBlank() || subtitle.isNotBlank()
   if (editing == null) {
     PrimaryButton("加入畫面", {
-      val id = c.addText(lt)
+      val id = c.addText(lt, anim)
       onEditing(id)
       c.message = "已加入姓名標，可以在圖層清單調整位置、隱藏或再加一個"
     }, Modifier.fillMaxWidth(), enabled = ok)
@@ -255,7 +260,7 @@ private fun TextTab(c: StreamController, editingId: String?, onEditing: (String?
         Modifier.weight(1f), enabled = ok)
       GhostButton("調整位置", { onEditLayer(editing.id) }, Modifier.weight(1f).height(48.dp))
     }
-    GhostButton("另存成新的姓名標", { onEditing(c.addText(lt)) }, Modifier.fillMaxWidth().height(46.dp))
+    GhostButton("另存成新的姓名標", { onEditing(c.addText(lt, anim)) }, Modifier.fillMaxWidth().height(46.dp))
   }
 
   val texts = c.layers.filter { it.kind == LayerKind.TEXT }.reversed()
@@ -508,6 +513,13 @@ private fun LayerRow(
             Text(w.sub, color = C.Muted, fontSize = 12.sp)
           }
           Text("歸零", color = C.Blue, fontSize = 13.sp, modifier = Modifier.clickable { c.score(l.id, 0, 0, reset = true) }.padding(4.dp))
+        }
+        if (l.kind.visual) {
+          Text("出現動畫", color = C.Muted, fontSize = 12.sp)
+          val canType = l.widget?.let { com.meikou.live.Widgets.typeable(it.type) } == true
+          ChipRow(com.meikou.live.LayerAnim.entries.filter { it != com.meikou.live.LayerAnim.TYPE || canType }.map { it to it.label }, l.anim) {
+            c.setLayerAnim(l.id, it)
+          }
         }
         if (!l.kind.media) {
           Text("顯示後自動隱藏", color = C.Muted, fontSize = 12.sp)

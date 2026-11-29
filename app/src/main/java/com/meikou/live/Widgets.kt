@@ -16,6 +16,23 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** 思源黑體粗體（Noto Sans TC Bold，SIL OFL），APP 啟動時載入；沒載到就用系統粗體 */
+object Fonts {
+  @Volatile var bold: Typeface = Typeface.DEFAULT_BOLD
+    private set
+  fun init(context: android.content.Context) {
+    runCatching { bold = Typeface.createFromAsset(context.assets, "fonts/NotoSansTC-Bold.otf") }
+  }
+}
+
+/** 圖層出現／消失的動畫 */
+enum class LayerAnim(val label: String) {
+  FADE("淡入"), SLIDE_UP("由下滑入"), SLIDE_LEFT("由左滑入"), SLIDE_RIGHT("由右滑入"), POP("彈出"), TYPE("打字機"),
+}
+
+/** 聊天室主題（照 PRISM：文字、黑框、氣泡、霓虹） */
+enum class ChatTheme(val label: String) { TEXT("文字"), DARK("黑框"), BUBBLE("氣泡"), NEON("霓虹") }
+
 /** 小工具分類（照 PRISM 的分法） */
 enum class WidgetCat(val label: String) {
   TITLE("標題"), SCREEN("螢幕保護"), CLOCK("時鐘/計時器"), SOCIAL("社交"), CAPTION("字幕"), STICKER("貼紙"), TOOL("工具"),
@@ -71,7 +88,7 @@ enum class WidgetType(
 
   QR(WidgetCat.TOOL, "QR 碼", Anchor.BOTTOM_RIGHT, 0, "網址或文字", "下方說明", "https://", "掃我加入"),
   SCOREBOARD(WidgetCat.TOOL, "記分板", Anchor.TOP_CENTER, 0, "左邊隊名", "右邊隊名", "主隊", "客隊"),
-  CHAT(WidgetCat.TOOL, "聊天室", Anchor.LEFT_MIDDLE, 1000, null, null, "", ""),
+  CHAT(WidgetCat.TOOL, "聊天室", Anchor.LEFT_MIDDLE, 40, null, null, "", ""),
 }
 
 data class WidgetSpec(
@@ -85,6 +102,13 @@ data class WidgetSpec(
   val hideWhenDone: Boolean = false,
   val scoreA: Int = 0,
   val scoreB: Int = 0,
+  /** 聊天室：主題、顯示平台標誌、顯示名字、靠右對齊、幾秒後消失（0＝不消失）、底色透明度 */
+  val chatTheme: ChatTheme = ChatTheme.DARK,
+  val showSource: Boolean = true,
+  val showName: Boolean = true,
+  val alignRight: Boolean = false,
+  val fadeSec: Int = 0,
+  val opacity: Float = 1f,
 )
 
 /** 畫小工具需要的狀態 */
@@ -95,12 +119,17 @@ data class WidgetCtx(
   val elapsedMs: Long = 0,
   val now: Calendar = Calendar.getInstance(),
   val chat: List<ChatMessage> = emptyList(),
+  /** 每則留言出現的時間（elapsedRealtime），做滑入、消失動畫 */
+  val chatSeen: Map<String, Long> = emptyMap(),
+  val nowRt: Long = 0,
+  /** 打字機效果：0–1，1＝全部顯示 */
+  val reveal: Float = 1f,
 )
 
 object Widgets {
-  private val BOLD = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-  private val SERIF = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-  private val MONO = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+  private val BOLD get() = Fonts.bold
+  private val SERIF get() = Fonts.bold
+  private val MONO get() = Fonts.bold
   private const val INK = 0xFF0E0F12.toInt()
   private const val MINT = 0xFF2FD1A4.toInt()
 
@@ -108,10 +137,9 @@ object Widgets {
     spec.seconds > 0 && elapsedMs >= spec.seconds * 1000L &&
       (spec.type == WidgetType.COUNTDOWN_BIG || spec.type == WidgetType.COUNTDOWN_CARD || spec.type.cat == WidgetCat.SCREEN)
 
-  private fun p(size: Float, color: Int, tf: Typeface = BOLD) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+  private fun p(size: Float, color: Int, tf: Typeface = Fonts.bold) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     textSize = size; this.color = color; typeface = tf
   }
-  private fun Paint.tnum() = apply { fontFeatureSettings = "tnum" }
   private fun Paint.shadow(s: Float) = apply { setShadowLayer(6f * s, 0f, 2f * s, 0xCC000000.toInt()) }
   private fun baseline(top: Float, h: Float, p: Paint): Float { val fm = p.fontMetrics; return top + h / 2 - (fm.ascent + fm.descent) / 2 }
   private fun bmp(w: Float, h: Float, reuse: Bitmap?): Pair<Bitmap, Canvas> {
@@ -123,8 +151,45 @@ object Widgets {
   }
   private fun lines(t: String) = t.split('\n').map { it.trimEnd() }.filter { it.isNotEmpty() }.ifEmpty { listOf(" ") }
 
-  /** 以 1080p 為基準畫；scale＝輸出長邊/1920 */
+  /** 數字等寬（思源黑體沒有等寬數字，自己排，時鐘才不會跳動） */
+  private fun tabW(t: String, p: Paint): Float {
+    val cell = (0..9).maxOf { p.measureText(it.toString()) }
+    return t.sumOf { ch -> (if (ch.isDigit()) cell else p.measureText(ch.toString())).toDouble() }.toFloat()
+  }
+  private fun drawTab(c: Canvas, t: String, x0: Float, y: Float, p: Paint) {
+    val cell = (0..9).maxOf { p.measureText(it.toString()) }
+    val align = p.textAlign
+    var x = when (align) { Paint.Align.CENTER -> x0 - tabW(t, p) / 2; Paint.Align.RIGHT -> x0 - tabW(t, p); else -> x0 }
+    p.textAlign = Paint.Align.LEFT
+    for (ch in t) {
+      val s = ch.toString()
+      if (ch.isDigit()) { c.drawText(s, x + (cell - p.measureText(s)) / 2, y, p); x += cell }
+      else { c.drawText(s, x, y, p); x += p.measureText(s) }
+    }
+    p.textAlign = align
+  }
+
+  /** 有文字的小工具才有打字機效果 */
+  fun typeable(t: WidgetType) = t.textLabel != null && t.tickMs == 0L && t != WidgetType.QR && t != WidgetType.SCOREBOARD
+
+  /** 打字機要多久打完（毫秒） */
+  fun typeDuration(spec: WidgetSpec) = ((spec.text.length + spec.sub.length) * 55L).coerceIn(400L, 2500L)
+
+  /** 畫小工具（含打字機效果：大小照完整文字，字一個一個出現） */
   fun render(spec: WidgetSpec, ctx: WidgetCtx, reuse: Bitmap? = null): Bitmap {
+    if (ctx.reveal >= 1f || !typeable(spec.type)) return renderFull(spec, ctx, reuse)
+    val full = renderFull(spec, ctx.copy(reveal = 1f), null)
+    val total = spec.text.length + spec.sub.length
+    val n = (total * ctx.reveal).toInt()
+    val part = spec.copy(text = spec.text.take(n), sub = if (n > spec.text.length) spec.sub.take(n - spec.text.length) else "")
+    val (b, c) = bmp(full.width.toFloat(), full.height.toFloat(), reuse)
+    if (n > 0) c.drawBitmap(renderFull(part, ctx.copy(reveal = 1f), null), 0f, 0f, null)
+    full.recycle()
+    return b
+  }
+
+  /** 以 1080p 為基準畫；scale＝輸出長邊/1920 */
+  private fun renderFull(spec: WidgetSpec, ctx: WidgetCtx, reuse: Bitmap? = null): Bitmap {
     val s = ctx.scale
     return when (spec.type) {
       WidgetType.TITLE_MARQUEE -> marquee(spec, ctx, reuse)
@@ -161,11 +226,11 @@ object Widgets {
       WidgetType.CLOCK_PLAIN, WidgetType.CLOCK_PILL -> clock(spec, ctx, reuse)
       WidgetType.COUNTDOWN_BIG -> {
         val rem = remaining(spec, ctx)
-        val tp = p(200f * s, spec.color ?: 0xFFF2A33A.toInt()).tnum().shadow(s); tp.textAlign = Paint.Align.CENTER
-        val w = tp.measureText("88:88") + 40f * s; val h = 240f * s
+        val tp = p(200f * s, spec.color ?: 0xFFF2A33A.toInt()).shadow(s); tp.textAlign = Paint.Align.CENTER
+        val w = tabW("88:88", tp) + 40f * s; val h = 240f * s
         val (b, c) = bmp(w, h, reuse)
         val txt = if (rem >= 60) "%d:%02d".format(rem / 60, rem % 60) else "$rem"
-        c.drawText(txt, w / 2, baseline(0f, h, tp), tp); b
+        drawTab(c, txt, w / 2, baseline(0f, h, tp), tp); b
       }
       WidgetType.COUNTDOWN_CARD -> {
         val rem = remaining(spec, ctx)
@@ -176,23 +241,23 @@ object Widgets {
         val lp = p(26f * s, Color.WHITE); c.drawText(spec.text, 26f * s, 46f * s, lp)
         val parts = listOf(rem / 3600, rem / 60 % 60, rem % 60); val names = listOf("HOUR", "MINUTES", "SECONDS")
         val box = 100f * s; val gap = (w - 52f * s - box * 3) / 2
-        val np = p(58f * s, Color.WHITE).tnum(); np.textAlign = Paint.Align.CENTER
+        val np = p(58f * s, Color.WHITE); np.textAlign = Paint.Align.CENTER
         val sp = p(14f * s, 0xCCFFFFFF.toInt()); sp.textAlign = Paint.Align.CENTER
         parts.forEachIndexed { i, v ->
           val x = 26f * s + i * (box + gap)
           c.drawRoundRect(RectF(x, 64f * s, x + box, 64f * s + 86f * s), 10f * s, 10f * s, p(1f, 0x40FFFFFF))
-          c.drawText("%02d".format(v), x + box / 2, baseline(64f * s, 86f * s, np), np)
+          drawTab(c, "%02d".format(v), x + box / 2, baseline(64f * s, 86f * s, np), np)
           c.drawText(names[i], x + box / 2, 176f * s, sp)
         }
         b
       }
       WidgetType.STOPWATCH -> {
         val ms = ctx.elapsedMs
-        val tp = p(54f * s, Color.WHITE, MONO).tnum(); val w = tp.measureText("00:00:00.0") + 64f * s; val h = 96f * s
+        val tp = p(54f * s, Color.WHITE, MONO); val w = tabW("00:00:00.0", tp) + 64f * s; val h = 96f * s
         val (b, c) = bmp(w, h, reuse)
         c.drawRoundRect(RectF(0f, 0f, w, h), h / 2, h / 2, p(1f, 0xD9101114.toInt()))
         val t = "%02d:%02d:%02d.%d".format(ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, ms / 100 % 10)
-        c.drawText(t, 32f * s, baseline(0f, h, tp), tp); b
+        drawTab(c, t, 32f * s, baseline(0f, h, tp), tp); b
       }
       WidgetType.SOCIAL_YOUTUBE, WidgetType.SOCIAL_FACEBOOK, WidgetType.SOCIAL_INSTAGRAM, WidgetType.SOCIAL_TWITCH,
       WidgetType.SOCIAL_TIKTOK, WidgetType.SOCIAL_THREADS, WidgetType.SOCIAL_LINE -> social(spec, s, reuse)
@@ -212,7 +277,7 @@ object Widgets {
         b
       }
       WidgetType.CAPTION_PLAIN, WidgetType.CAPTION_HIGHLIGHT -> {
-        val tp = p(46f * s, Color.WHITE, Typeface.DEFAULT).shadow(s)
+        val tp = p(46f * s, Color.WHITE, BOLD).shadow(s)
         val ls = lines(spec.text); val lh = 64f * s
         val hl = if (spec.type == WidgetType.CAPTION_HIGHLIGHT && spec.sub.isNotBlank()) spec.sub else null
         val hp = p(46f * s, Color.WHITE)
@@ -250,7 +315,7 @@ object Widgets {
         val tp = p(46f * s, Color.WHITE); tp.textSize = fitSize(tp, spec.text, w - 100f * s, 46f * s)
         c.drawText(spec.text, 52f * s, baseline(44f * s, 80f * s, tp), tp)
         val lp = p(42f * s, dark); c.drawText("訂閱 Subscribe", 44f * s, 196f * s, lp); c.drawText("按讚 & 留言！", 44f * s, 262f * s, lp)
-        val ep = p(54f * s, dark, Typeface.DEFAULT); ep.textAlign = Paint.Align.CENTER
+        val ep = p(54f * s, dark, BOLD); ep.textAlign = Paint.Align.CENTER
         listOf("🔔", "❤", "💬").forEachIndexed { i, e -> c.drawText(e, w * (0.22f + i * 0.28f), 352f * s, ep) }
         b
       }
@@ -280,7 +345,7 @@ object Widgets {
         val col = spec.color ?: 0xFF7EE0C3.toInt()
         val chars = spec.text.codePoints().toArray().map { String(Character.toChars(it)) }.ifEmpty { listOf(" ") }
         val tile = 120f * s; val gap = 12f * s
-        val tp = p(96f * s, INK, Typeface.DEFAULT); tp.textAlign = Paint.Align.CENTER
+        val tp = p(96f * s, INK, BOLD); tp.textAlign = Paint.Align.CENTER
         val (b, c) = bmp(chars.size * (tile + gap), tile, reuse)
         chars.forEachIndexed { i, ch ->
           val x = i * (tile + gap)
@@ -293,18 +358,18 @@ object Widgets {
         val w = 820f * s; val h = 104f * s
         val (b, c) = bmp(w, h, reuse)
         c.drawRoundRect(RectF(0f, 0f, w, h), 14f * s, 14f * s, p(1f, 0xE6101114.toInt()))
-        val np = p(40f * s, Color.WHITE); val sp = p(64f * s, Color.WHITE).tnum(); sp.textAlign = Paint.Align.CENTER
+        val np = p(40f * s, Color.WHITE); val sp = p(64f * s, Color.WHITE); sp.textAlign = Paint.Align.CENTER
         np.textSize = minOf(fitSize(np, spec.text, 250f * s, 40f * s), fitSize(np, spec.sub, 250f * s, 40f * s))
         c.drawRect(0f, 0f, 16f * s, h, p(1f, 0xFFE0263A.toInt())); c.drawRect(w - 16f * s, 0f, w, h, p(1f, 0xFF2F6FEB.toInt()))
         c.drawText(spec.text, 36f * s, baseline(0f, h, np), np)
         np.textAlign = Paint.Align.RIGHT; c.drawText(spec.sub, w - 36f * s, baseline(0f, h, np), np)
         c.drawRoundRect(RectF(w / 2 - 130f * s, 10f * s, w / 2 + 130f * s, h - 10f * s), 10f * s, 10f * s, p(1f, 0x33FFFFFF))
-        c.drawText("${spec.scoreA}", w / 2 - 70f * s, baseline(0f, h, sp), sp)
+        drawTab(c, "${spec.scoreA}", w / 2 - 70f * s, baseline(0f, h, sp), sp)
         c.drawText(":", w / 2, baseline(0f, h, sp), sp)
-        c.drawText("${spec.scoreB}", w / 2 + 70f * s, baseline(0f, h, sp), sp)
+        drawTab(c, "${spec.scoreB}", w / 2 + 70f * s, baseline(0f, h, sp), sp)
         b
       }
-      WidgetType.CHAT -> chat(ctx, reuse)
+      WidgetType.CHAT -> chat(spec, ctx, reuse)
     }
   }
 
@@ -357,8 +422,8 @@ object Widgets {
     var y = cy + 170f * s
     if (spec.seconds > 0) {
       val rem = remaining(spec, ctx)
-      val np = p(72f * s, Color.WHITE).tnum(); np.textAlign = Paint.Align.CENTER
-      c.drawText("%02d:%02d".format(rem / 60, rem % 60), w / 2, y + 20f * s, np); y += 90f * s
+      val np = p(72f * s, Color.WHITE); np.textAlign = Paint.Align.CENTER
+      drawTab(c, "%02d:%02d".format(rem / 60, rem % 60), w / 2, y + 20f * s, np); y += 90f * s
     }
     if (spec.type != WidgetType.SCREEN_END) {
       // 三個會呼吸的點
@@ -378,18 +443,18 @@ object Widgets {
     val ampm = if (cal.get(Calendar.AM_PM) == Calendar.AM) "am" else "pm"
     val t = "%02d : %02d : %02d".format(h12, cal.get(Calendar.MINUTE), cal.get(Calendar.SECOND))
     return if (spec.type == WidgetType.CLOCK_PLAIN) {
-      val tp = p(60f * s, Color.WHITE).tnum().shadow(s); val ap = p(44f * s, Color.WHITE).shadow(s)
-      val w = tp.measureText("88 : 88 : 88") + ap.measureText(" pm") + 40f * s; val h = 96f * s
+      val tp = p(60f * s, Color.WHITE).shadow(s); val ap = p(44f * s, Color.WHITE).shadow(s)
+      val w = tabW("88 : 88 : 88", tp) + ap.measureText(" pm") + 40f * s; val h = 96f * s
       val (b, c) = bmp(w, h, reuse)
-      c.drawText(t, 20f * s, baseline(0f, h, tp), tp); c.drawText(" $ampm", 20f * s + tp.measureText(t), baseline(0f, h, tp), ap); b
+      drawTab(c, t, 20f * s, baseline(0f, h, tp), tp); c.drawText(" $ampm", 20f * s + tabW(t, tp), baseline(0f, h, tp), ap); b
     } else {
       val bg = spec.color ?: 0xFF4A5BF0.toInt()
-      val tp = p(50f * s, OverlayBitmaps.textOn(bg), MONO).tnum(); val ap = p(34f * s, OverlayBitmaps.textOn(bg), MONO)
+      val tp = p(50f * s, OverlayBitmaps.textOn(bg), MONO); val ap = p(34f * s, OverlayBitmaps.textOn(bg), MONO)
       val tt = t.replace(" ", "")
-      val w = tp.measureText("88:88:88") + ap.measureText("pm") + 70f * s; val h = 88f * s
+      val w = tabW("88:88:88", tp) + ap.measureText("pm") + 74f * s; val h = 88f * s
       val (b, c) = bmp(w, h, reuse)
       c.drawRoundRect(RectF(0f, 0f, w, h), h / 2, h / 2, p(1f, bg))
-      c.drawText(tt, 34f * s, baseline(0f, h, tp), tp); c.drawText(ampm, 34f * s + tp.measureText(tt) + 4f * s, baseline(0f, h, tp), ap); b
+      drawTab(c, tt, 34f * s, baseline(0f, h, tp), tp); c.drawText(ampm, 38f * s + tabW(tt, tp), baseline(0f, h, tp), ap); b
     }
   }
 
@@ -441,30 +506,110 @@ object Widgets {
     return b
   }
 
-  private fun chat(ctx: WidgetCtx, reuse: Bitmap?): Bitmap {
+  /**
+   * 聊天室：照 PRISM 的四種主題。新留言從下面滑進來、舊的往上推；可設定幾秒後淡出。
+   */
+  private fun chat(spec: WidgetSpec, ctx: WidgetCtx, reuse: Bitmap?): Bitmap {
     val s = ctx.scale
-    val w = 560f * s; val h = 460f * s
+    val w = 600f * s; val h = 520f * s
     val (b, c) = bmp(w, h, reuse)
-    c.drawRoundRect(RectF(0f, 0f, w, h), 18f * s, 18f * s, p(1f, 0xB3101114.toInt()))
-    val ap = p(26f * s, MINT); val tp = p(28f * s, Color.WHITE, Typeface.DEFAULT)
-    val pad = 20f * s; val maxW = w - pad * 2
-    if (ctx.chat.isEmpty()) {
-      val ep = p(28f * s, 0xFF9AA0A8.toInt(), Typeface.DEFAULT); c.drawText("留言會顯示在這裡", pad, 56f * s, ep); return b
+    val theme = spec.chatTheme
+    val pad = 14f * s
+    val np = p(28f * s, Color.WHITE); val tp = p(28f * s, Color.WHITE)
+    val lineH = 38f * s
+    val inner = 18f * s // 框內左右留白
+    val badge = if (spec.showSource) 30f * s else 0f
+    val maxText = w - pad * 2 - inner * 2 - badge
+    val now = ctx.nowRt
+    val list = ctx.chat.filter { m ->
+      spec.fadeSec <= 0 || now - (ctx.chatSeen[m.id] ?: now) < spec.fadeSec * 1000L + 400
     }
-    // 從下往上排，放得下幾則就放幾則
-    var y = h - pad
-    for (m in ctx.chat.asReversed()) {
-      val wrapped = wrap("${m.text}", tp, maxW).take(3)
-      val need = 34f * s + wrapped.size * 36f * s + 10f * s
-      if (y - need < pad) break
-      var ly = y - wrapped.size * 36f * s
-      wrapped.forEach { line -> c.drawText(line, pad, ly + 28f * s, tp); ly += 36f * s }
-      ap.color = if (m.source == ChatSource.YOUTUBE) 0xFFFF6B6B.toInt() else 0xFF6FA8FF.toInt()
-      c.drawText(m.author, pad, y - wrapped.size * 36f * s - 8f * s, ap)
-      y -= need
+    if (list.isEmpty()) {
+      if (ctx.chat.isEmpty()) {
+        val ep = p(26f * s, 0xFF9AA0A8.toInt()); ep.textAlign = if (spec.alignRight) Paint.Align.RIGHT else Paint.Align.LEFT
+        c.drawText("留言會顯示在這裡", if (spec.alignRight) w - pad else pad, h - 40f * s, ep)
+      }
+      return b
+    }
+    // 由下往上排；最新一則從下面滑入
+    data class Item(val m: ChatMessage, val lines: List<String>, val boxH: Float, val boxW: Float)
+    val items = list.takeLast(10).map { m ->
+      val name = if (spec.showName) m.author + "  " else ""
+      val all = wrap(name + m.text, tp, maxText).take(4)
+      val bw = (all.maxOf { tp.measureText(it) } + badge + inner * 2).coerceAtMost(w - pad * 2)
+      Item(m, all, all.size * lineH + 20f * s, bw)
+    }
+    val gap = 10f * s
+    val newest = items.last()
+    val since = now - (ctx.chatSeen[newest.m.id] ?: (now - 1000))
+    val slide = (1f - (since / 320f).coerceIn(0f, 1f)).let { it * it } * (newest.boxH + gap)
+    var y = h - pad + slide
+    for (it in items.asReversed()) {
+      val top = y - it.boxH
+      if (top < -it.boxH) break
+      val seen = ctx.chatSeen[it.m.id] ?: now
+      var alpha = 1f
+      if (it === newest) alpha = (since / 250f).coerceIn(0f, 1f)
+      if (spec.fadeSec > 0) alpha *= (1f - ((now - seen - spec.fadeSec * 1000L) / 400f)).coerceIn(0f, 1f)
+      if (top < 40f * s) alpha *= (top / (40f * s)).coerceIn(0f, 1f) // 最上面淡出
+      val left = if (spec.alignRight) w - pad - it.boxW else pad
+      val r = RectF(left, top, left + it.boxW, top + it.boxH)
+      val a = (alpha * 255).roundToInt()
+      val srcCol = if (it.m.source == ChatSource.YOUTUBE) 0xFFFF0033.toInt() else 0xFF1877F2.toInt()
+      val neon = neonColor(it.m.author)
+      when (theme) {
+        ChatTheme.TEXT -> Unit
+        ChatTheme.DARK -> c.drawRoundRect(r, 10f * s, 10f * s, p(1f, 0xFF101114.toInt()).apply { this.alpha = (a * 0.85f * spec.opacity).roundToInt() })
+        ChatTheme.BUBBLE -> c.drawRoundRect(r, r.height() / 2, r.height() / 2, p(1f, Color.WHITE).apply { this.alpha = (a * spec.opacity).roundToInt() })
+        ChatTheme.NEON -> {
+          // 霓虹：外發光（呼吸）＋細框
+          val pulse = 0.75f + 0.25f * sin((now % 2000) / 2000f * 2 * PI.toFloat())
+          val glow = p(1f, neon).apply { style = Paint.Style.STROKE; strokeWidth = 3f * s; this.alpha = a
+            setShadowLayer(14f * s * pulse, 0f, 0f, neon) }
+          c.drawRoundRect(r, 12f * s, 12f * s, p(1f, 0xFF0B0C10.toInt()).apply { this.alpha = (a * 0.7f * spec.opacity).roundToInt() })
+          c.drawRoundRect(r, 12f * s, 12f * s, glow)
+        }
+      }
+      val textCol = if (theme == ChatTheme.BUBBLE) 0xFF101114.toInt() else Color.WHITE
+      var tx = left + inner
+      if (spec.showSource) {
+        val cy = top + 10f * s + lineH / 2
+        c.drawRoundRect(RectF(tx, cy - 11f * s, tx + 22f * s, cy + 11f * s), 5f * s, 5f * s, p(1f, srcCol).apply { this.alpha = a })
+        val gp = p(15f * s, Color.WHITE); gp.textAlign = Paint.Align.CENTER; gp.alpha = a
+        c.drawText(if (it.m.source == ChatSource.YOUTUBE) "▶" else "f", tx + 11f * s, cy + 5.5f * s, gp)
+        tx += badge
+      }
+      val nameLen = if (spec.showName) it.m.author.length + 2 else 0
+      var consumed = 0
+      it.lines.forEachIndexed { i, line ->
+        val by = top + 10f * s + i * lineH + 28f * s
+        var x = tx
+        // 第一行前面的名字用平台色（霓虹用框的顏色）
+        val nameHere = (nameLen - consumed).coerceIn(0, line.length)
+        if (nameHere > 0) {
+          val nm = line.take(nameHere)
+          np.color = if (theme == ChatTheme.NEON) neon else if (theme == ChatTheme.BUBBLE) srcCol else lighter(srcCol)
+          np.alpha = a
+          if (theme == ChatTheme.TEXT) np.setShadowLayer(4f * s, 0f, 1f * s, 0xCC000000.toInt())
+          c.drawText(nm, x, by, np); x += np.measureText(nm)
+        }
+        tp.color = textCol; tp.alpha = a
+        if (theme == ChatTheme.TEXT) tp.setShadowLayer(4f * s, 0f, 1f * s, 0xCC000000.toInt())
+        c.drawText(line.drop(nameHere), x, by, tp)
+        consumed += line.length
+      }
+      y = top - gap
     }
     return b
   }
+
+  private fun lighter(c: Int): Int {
+    val r = (c shr 16 and 0xFF); val g = (c shr 8 and 0xFF); val b = (c and 0xFF)
+    return (0xFF shl 24) or ((r + 255) / 2 shl 16) or ((g + 255) / 2 shl 8) or ((b + 255) / 2)
+  }
+
+  private val NEON = intArrayOf(0xFFFF7EB6.toInt(), 0xFF7EF9FF.toInt(), 0xFFB98CFF.toInt(), 0xFFFFD36E.toInt(), 0xFF7CFFB2.toInt(), 0xFFFF9F6E.toInt())
+  private fun neonColor(name: String) = NEON[(name.hashCode() and 0x7FFFFFFF) % NEON.size]
 
   private fun wrap(t: String, p: Paint, maxW: Float): List<String> {
     val out = ArrayList<String>(); var cur = StringBuilder()

@@ -73,7 +73,8 @@ fun WidgetPicker(c: StreamController, onBack: () -> Unit, onPick: (WidgetType) -
           value = withContext(Dispatchers.IO) {
             runCatching {
               val sc = if (t.cat == WidgetCat.SCREEN) 0.12f else 0.3f
-              Widgets.render(WidgetSpec(t), WidgetCtx(scale = sc, portrait = portrait, elapsedMs = 1500))
+              Widgets.render(WidgetSpec(t), WidgetCtx(scale = sc, portrait = portrait, elapsedMs = 1500,
+                chat = SAMPLE_CHAT, nowRt = 100_000, chatSeen = SAMPLE_CHAT.associate { it.id to 0L }))
             }.getOrNull()
           }
         }
@@ -104,7 +105,16 @@ fun WidgetEditor(c: StreamController, start: WidgetSpec, editingId: String?, onD
   var seconds by remember(start) { mutableIntStateOf(start.seconds) }
   var hideDone by remember(start) { mutableStateOf(start.hideWhenDone) }
   var autoHide by remember(editingId) { mutableIntStateOf(editingId?.let { c.layer(it)?.autoHide } ?: 0) }
-  val spec = start.copy(text = text, sub = sub, color = color, seconds = seconds, hideWhenDone = hideDone)
+  var anim by remember(editingId) {
+    mutableStateOf(editingId?.let { c.layer(it)?.anim } ?: com.meikou.live.defaultAnim(com.meikou.live.LayerKind.WIDGET, t))
+  }
+  var theme by remember(start) { mutableStateOf(start.chatTheme) }
+  var showSource by remember(start) { mutableStateOf(start.showSource) }
+  var showName by remember(start) { mutableStateOf(start.showName) }
+  var right by remember(start) { mutableStateOf(start.alignRight) }
+  var fadeSec by remember(start) { mutableIntStateOf(start.fadeSec) }
+  val spec = start.copy(text = text, sub = sub, color = color, seconds = seconds, hideWhenDone = hideDone,
+    chatTheme = theme, showSource = showSource, showName = showName, alignRight = right, fadeSec = fadeSec)
 
   Row(verticalAlignment = Alignment.CenterVertically) {
     Icon(painterResource(R.drawable.ic_back), "返回", tint = C.Text,
@@ -116,8 +126,9 @@ fun WidgetEditor(c: StreamController, start: WidgetSpec, editingId: String?, onD
   val preview by produceState<Bitmap?>(null, spec, portrait) {
     value = withContext(Dispatchers.IO) {
       runCatching {
+        val msgs = c.chat.messages.takeLast(8).ifEmpty { SAMPLE_CHAT }
         Widgets.render(spec, WidgetCtx(scale = if (t.cat == WidgetCat.SCREEN) 0.16f else 0.4f, portrait = portrait, elapsedMs = 1500,
-          chat = c.chat.messages.takeLast(8)))
+          chat = msgs, nowRt = 100_000, chatSeen = msgs.associate { it.id to 0L }))
       }.getOrNull()
     }
   }
@@ -157,12 +168,23 @@ fun WidgetEditor(c: StreamController, start: WidgetSpec, editingId: String?, onD
       MSwitch(hideDone, { hideDone = it })
     }
   }
+  if (t == WidgetType.CHAT) {
+    Text("主題", color = C.Muted, fontSize = 13.sp)
+    ChipRow(com.meikou.live.ChatTheme.entries.map { it to it.label }, theme) { theme = it }
+    EditorToggle("平台標誌", showSource) { showSource = it }
+    EditorToggle("顯示名字", showName) { showName = it }
+    EditorToggle("靠右對齊", right) { right = it }
+    Text("留言自動消失", color = C.Muted, fontSize = 13.sp)
+    ChipRow(listOf(0 to "不消失", 10 to "10 秒", 30 to "30 秒", 60 to "1 分"), fadeSec) { fadeSec = it }
+  }
+  Text("出現動畫", color = C.Muted, fontSize = 13.sp)
+  ChipRow(com.meikou.live.LayerAnim.entries.filter { it != com.meikou.live.LayerAnim.TYPE || Widgets.typeable(t) }.map { it to it.label }, anim) { anim = it }
   Text("顯示後自動隱藏", color = C.Muted, fontSize = 13.sp)
   ChipRow(listOf(0 to "不自動", 5 to "5 秒", 10 to "10 秒", 30 to "30 秒", 60 to "1 分"), autoHide) { autoHide = it }
 
   if (editingId == null) {
     PrimaryButton("加入畫面", {
-      val id = c.addWidget(spec)
+      val id = c.addWidget(spec, anim)
       if (autoHide > 0) c.setAutoHide(id, autoHide)
       c.message = "已加入「${t.label}」"
       onDone()
@@ -171,8 +193,24 @@ fun WidgetEditor(c: StreamController, start: WidgetSpec, editingId: String?, onD
     PrimaryButton("更新", {
       c.layer(editingId)?.let { c.updateLayer(it.copy(widget = spec)) }
       c.setAutoHide(editingId, autoHide)
+      c.setLayerAnim(editingId, anim)
       onDone()
     }, Modifier.fillMaxWidth())
+  }
+}
+
+/** 沒有真的留言時，預覽用的假留言 */
+private val SAMPLE_CHAT = listOf(
+  com.meikou.live.ChatMessage("s1", com.meikou.live.ChatSource.YOUTUBE, "小明", "哈囉大家好！"),
+  com.meikou.live.ChatMessage("s2", com.meikou.live.ChatSource.FACEBOOK, "Amy", "終於等到開播了"),
+  com.meikou.live.ChatMessage("s3", com.meikou.live.ChatSource.YOUTUBE, "阿洪", "今天主題是什麼？"),
+  com.meikou.live.ChatMessage("s4", com.meikou.live.ChatSource.FACEBOOK, "Jay", "讚讚讚👍"),
+)
+
+@Composable
+private fun EditorToggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(title, color = C.Text, fontSize = 14.sp, modifier = Modifier.weight(1f)); MSwitch(checked, onChange)
   }
 }
 

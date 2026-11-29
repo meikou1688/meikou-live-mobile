@@ -296,6 +296,16 @@ fun ZoomChips(c: StreamController, modifier: Modifier = Modifier) {
   val active = c.physicalLens?.let { id -> stops.firstOrNull { it.physicalId == id } }
     ?: c.separateLens?.let { id -> stops.firstOrNull { it.cameraId == id } }
     ?: stops.filter { it.cameraId == null && it.physicalId == null }.minByOrNull { kotlin.math.abs(kotlin.math.ln(it.value / shown)) }
+  if (!c.zoomOpen) {
+    // 收起：只留一顆顯示目前倍率的小按鈕
+    Box(
+      modifier.size(46.dp, 34.dp).clip(RoundedCornerShape(17.dp)).background(C.Glass)
+        .clickable(role = Role.Button) { c.zoomOpen = true }
+        .semantics { contentDescription = "目前 ${fmtZoom(shown)} 倍，點一下打開變焦按鈕" },
+      contentAlignment = Alignment.Center,
+    ) { Text(fmtZoom(shown) + "x", color = Color(0xFFFFD54A), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+    return
+  }
   Row(
     modifier.clip(RoundedCornerShape(18.dp)).background(C.Glass).padding(3.dp),
     horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
@@ -315,7 +325,13 @@ fun ZoomChips(c: StreamController, modifier: Modifier = Modifier) {
       }
     }
     Text(c.lensLabel, color = C.Muted, fontSize = 10.sp, maxLines = 1, softWrap = false,
-      modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+      modifier = Modifier.padding(start = 4.dp, end = 2.dp))
+    // 收起
+    Box(
+      Modifier.size(30.dp).clip(CircleShape).clickable(role = Role.Button) { c.zoomOpen = false }
+        .semantics { contentDescription = "收起變焦按鈕" },
+      contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(R.drawable.ic_chevron_down), null, tint = C.Muted, modifier = Modifier.size(16.dp).rotate(90f)) }
   }
 }
 

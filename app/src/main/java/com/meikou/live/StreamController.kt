@@ -103,6 +103,8 @@ class StreamController(private val app: Context) {
   var camInfo by mutableStateOf(CamInfo()); private set
   private var autoRecording = false
 
+  /** 變焦按鈕是否展開 */
+  var zoomOpen by mutableStateOf(true)
   /** 畫面上的圖層快捷列是否展開 */
   var stripOpen by mutableStateOf(true)
   /** 從快捷列要求編輯的小工具 */
@@ -581,6 +583,7 @@ class StreamController(private val app: Context) {
   }
 
   init {
+    Fonts.init(app)
     mics.onChanged = { note -> applyMic(); note?.let { message = it } }
     mics.start()
   }
@@ -710,18 +713,42 @@ class StreamController(private val app: Context) {
   private val doneHidden = HashSet<String>()
   private var tickerOn = false
 
-  private fun widgetCtx(id: String) = WidgetCtx(
-    scale = textScale(), portrait = quality.portrait,
-    elapsedMs = SystemClock.elapsedRealtime() - (shownAt[id] ?: SystemClock.elapsedRealtime()),
-    now = java.util.Calendar.getInstance(), chat = chat.messages.takeLast(12),
-  )
+  private val chatSeen = HashMap<String, Long>()
+
+  private fun widgetCtx(id: String): WidgetCtx {
+    val now = SystemClock.elapsedRealtime()
+    val msgs = chat.messages.takeLast(12)
+    msgs.forEach { m -> if (m.id !in chatSeen) chatSeen[m.id] = now }
+    if (chatSeen.size > 500) chatSeen.keys.retainAll(msgs.map { it.id }.toSet())
+    val elapsed = now - (shownAt[id] ?: now)
+    val l = layer(id)
+    val reveal = if (l?.anim == LayerAnim.TYPE && l.widget != null && Widgets.typeable(l.widget.type))
+      (elapsed.toFloat() / Widgets.typeDuration(l.widget)).coerceIn(0f, 1f) else 1f
+    return WidgetCtx(
+      scale = textScale(), portrait = quality.portrait, elapsedMs = elapsed,
+      now = java.util.Calendar.getInstance(), chat = msgs, chatSeen = HashMap(chatSeen), nowRt = now, reveal = reveal,
+    )
+  }
+
+  /** 這個小工具現在要不要一直重畫：本身會動，或正在打字機 */
+  private fun needsTick(l: Layer): Boolean {
+    if (!l.visible || l.kind != LayerKind.WIDGET) return false
+    val spec = l.widget ?: return false
+    if (spec.type.tickMs > 0) return true
+    if (l.anim == LayerAnim.TYPE && Widgets.typeable(spec.type)) {
+      val shown = shownAt[l.id] ?: return true
+      return SystemClock.elapsedRealtime() - shown < Widgets.typeDuration(spec) + 200
+    }
+    return false
+  }
 
   private fun widgetBitmap(l: Layer, fresh: Boolean): Bitmap? {
     val spec = l.widget ?: return null
     val key = "${l.id}:w:${spec.hashCode()}:${textScale()}:${quality.portrait}"
-    if (!fresh || spec.type.tickMs == 0L) bitmaps[key]?.let { return it }
-    val b = runCatching { Widgets.render(spec, widgetCtx(l.id)) }.getOrNull() ?: return null
-    if (spec.type.tickMs == 0L) {
+    val ctx = widgetCtx(l.id)
+    if ((!fresh || spec.type.tickMs == 0L) && ctx.reveal >= 1f) bitmaps[key]?.let { return it }
+    val b = runCatching { Widgets.render(spec, ctx) }.getOrNull() ?: return null
+    if (spec.type.tickMs == 0L && ctx.reveal >= 1f) {
       bitmaps.keys.filter { it.startsWith(l.id + ":w:") }.forEach { bitmaps.remove(it) }
       bitmaps[key] = b
     }
@@ -735,6 +762,7 @@ class StreamController(private val app: Context) {
     hideTokens[l.id] = token
     if (visible) {
       shownAt[l.id] = SystemClock.elapsedRealtime()
+      widgetLast.remove(l.id)
       doneHidden.remove(l.id)
       if (l.autoHide > 0) main.postDelayed({
         if (hideTokens[l.id] == token && layer(l.id)?.visible == true) setLayerVisible(l.id, false)
@@ -746,16 +774,17 @@ class StreamController(private val app: Context) {
 
   private fun ensureWidgetTicker() {
     if (tickerOn) return
-    if (layers.none { it.visible && it.kind == LayerKind.WIDGET && (it.widget?.type?.tickMs ?: 0) > 0 }) return
+    if (layers.none { needsTick(it) }) return
     tickerOn = true
     main.post(object : Runnable {
       override fun run() {
-        val animated = layers.filter { it.visible && it.kind == LayerKind.WIDGET && (it.widget?.type?.tickMs ?: 0) > 0 }
+        val animated = layers.filter { needsTick(it) }
         if (animated.isEmpty()) { tickerOn = false; return }
         val now = SystemClock.elapsedRealtime()
         for (l in animated) {
           val spec = l.widget ?: continue
-          if (now - (widgetLast[l.id] ?: 0L) < spec.type.tickMs) continue
+          val every = if (spec.type.tickMs > 0) spec.type.tickMs else 33L
+          if (now - (widgetLast[l.id] ?: 0L) < every) continue
           widgetLast[l.id] = now
           if (shownAt[l.id] == null) shownAt[l.id] = now
           val f = filters[l.id] as? ImageObjectFilterRender ?: continue
@@ -774,14 +803,18 @@ class StreamController(private val app: Context) {
     })
   }
 
-  fun addWidget(spec: WidgetSpec): String {
+  fun addWidget(spec: WidgetSpec, anim: LayerAnim? = null): String {
     val id = newId()
     val name = when {
       spec.type.textLabel != null && spec.text.isNotBlank() && spec.type.cat != WidgetCat.SOCIAL -> spec.text.lines().first().take(16)
       else -> spec.type.label
     }
-    addLayer(Layer(id, LayerKind.WIDGET, name, widget = spec))
+    addLayer(Layer(id, LayerKind.WIDGET, name, widget = spec, anim = anim ?: defaultAnim(LayerKind.WIDGET, spec.type)))
     return id
+  }
+
+  fun setLayerAnim(id: String, anim: LayerAnim) {
+    setLayers(layers.map { if (it.id == id) it.copy(anim = anim) else it })
   }
 
   /** 記分板加減分 */
@@ -1132,9 +1165,10 @@ class StreamController(private val app: Context) {
     }
   }
 
-  private fun place(f: BaseObjectFilterRender, l: Layer) {
+  private fun place(f: BaseObjectFilterRender, l: Layer) = placeAt(f, l, placementOf(l))
+
+  private fun placeAt(f: BaseObjectFilterRender, l: Layer, p: Placement) {
     val (sw, sh) = layerSize(l)
-    val p = placementOf(l)
     val h = Fit.heightOf(p.w, sw, sh, quality.outWidth, quality.outHeight)
     if (l.flipV) {
       // 負的縮放＝上下翻轉，位置改從下緣算
@@ -1190,7 +1224,7 @@ class StreamController(private val app: Context) {
       syncMedia()
     } else if (l.kind.visual && filters[id] != null) {
       fadingOut.add(id)
-      fade(id, 1f, 0f) {
+      animateLayer(id, show = false) {
         fadingOut.remove(id)
         syncLayers()
         syncMedia()
@@ -1281,19 +1315,40 @@ class StreamController(private val app: Context) {
   private fun fadeIn(id: String) {
     fadingIn.add(id)
     syncLayers()
-    fade(id, 0f, 1f) { fadingIn.remove(id) }
+    animateLayer(id, show = true) { fadingIn.remove(id) }
   }
 
-  private fun fade(id: String, from: Float, to: Float, done: () -> Unit) {
+  /**
+   * 出現／消失動畫：直接改濾鏡的位置、大小、透明度（不用重畫圖），每格 16ms。
+   * 打字機效果由小工具重畫處理，這裡只做淡入。
+   */
+  private fun animateLayer(id: String, show: Boolean, done: () -> Unit) {
+    val anim = layer(id)?.anim ?: LayerAnim.FADE
     val start = SystemClock.uptimeMillis()
-    val dur = 300L
+    val dur = when { !show -> 320L; anim == LayerAnim.POP -> 460L; anim == LayerAnim.FADE || anim == LayerAnim.TYPE -> 300L; else -> 520L }
     main.post(object : Runnable {
       override fun run() {
         val t = ((SystemClock.uptimeMillis() - start).toFloat() / dur).coerceIn(0f, 1f)
-        filters[id]?.alpha = from + (to - from) * t
-        if (t < 1f) main.postDelayed(this, 16) else done()
+        val f = filters[id]
+        val l = layer(id)
+        if (f != null && l != null) {
+          // e：0＝完全不見、1＝完全出現
+          val e = Anim.visibility(show, t)
+          f.alpha = if (anim == LayerAnim.TYPE && show) (t * 4f).coerceAtMost(1f) else e.coerceIn(0f, 1f)
+          if (anim != LayerAnim.FADE && anim != LayerAnim.TYPE) placeAt(f, l, Anim.place(anim, placementOf(l), layerHeight(l), e, show, t))
+        }
+        if (t < 1f) main.postDelayed(this, 16)
+        else {
+          if (show && f != null && l != null) place(f, l)
+          done()
+        }
       }
     })
+  }
+
+  private fun layerHeight(l: Layer): Float {
+    val (sw, sh) = layerSize(l)
+    return Fit.heightOf(placementOf(l).w, sw, sh, quality.outWidth, quality.outHeight)
   }
 
   // ----- 影片、音樂 -----
@@ -1404,13 +1459,14 @@ class StreamController(private val app: Context) {
   }
 
   fun addSticker(item: StickerItem) {
-    addLayer(Layer(newId(), LayerKind.STICKER, item.name, source = "asset:" + item.file, gif = item.gif, srcW = item.w, srcH = item.h))
+    addLayer(Layer(newId(), LayerKind.STICKER, item.name, source = "asset:" + item.file, gif = item.gif, srcW = item.w, srcH = item.h,
+      anim = defaultAnim(LayerKind.STICKER)))
     message = "已加入「${item.name}」"
   }
 
-  fun addText(lt: LowerThird): String {
+  fun addText(lt: LowerThird, anim: LayerAnim = defaultAnim(LayerKind.TEXT)): String {
     val id = newId()
-    addLayer(Layer(id, LayerKind.TEXT, lt.title.ifBlank { lt.subtitle }.take(20), text = lt))
+    addLayer(Layer(id, LayerKind.TEXT, lt.title.ifBlank { lt.subtitle }.take(20), text = lt, anim = anim))
     return id
   }
 

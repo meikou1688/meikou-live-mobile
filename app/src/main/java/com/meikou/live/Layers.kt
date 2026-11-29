@@ -61,6 +61,8 @@ data class Layer(
   val widget: WidgetSpec? = null,
   /** 顯示幾秒後自動隱藏（0＝不會自動隱藏） */
   val autoHide: Int = 0,
+  /** 出現／消失的動畫 */
+  val anim: LayerAnim = LayerAnim.FADE,
 ) {
   fun placement(portrait: Boolean): Placement? = if (portrait) port else land
   fun withPlacement(portrait: Boolean, p: Placement?) = if (portrait) copy(port = p) else copy(land = p)
@@ -164,6 +166,48 @@ object Fit {
   }
 }
 
+/** 出現／消失動畫的計算（純函式，方便測試） */
+object Anim {
+  /** 0＝完全不見、1＝完全出現。出現用 ease-out，消失用 ease-in-out */
+  fun visibility(show: Boolean, t: Float): Float {
+    val x = t.coerceIn(0f, 1f)
+    return if (show) 1f - (1f - x) * (1f - x) * (1f - x) else 1f - x * x * (3f - 2f * x)
+  }
+
+  /** 有一點回彈的 ease-out（彈出用） */
+  fun backOut(t: Float): Float {
+    val c1 = 1.70158f; val c3 = c1 + 1f; val x = t - 1f
+    return 1f + c3 * x * x * x + c1 * x * x
+  }
+
+  /** 動畫中這一格的位置；p 是最後的位置，h 是高度比例，e 是 visibility */
+  fun place(anim: LayerAnim, p: Placement, h: Float, e: Float, show: Boolean, t: Float): Placement = when (anim) {
+    LayerAnim.SLIDE_UP -> p.copy(y = p.y + (1f - e) * (maxOf(0.12f, h) + 0.04f))
+    LayerAnim.SLIDE_LEFT -> p.copy(x = p.x - (1f - e) * (p.x + p.w + 0.02f))
+    LayerAnim.SLIDE_RIGHT -> p.copy(x = p.x + (1f - e) * (1f - p.x + 0.02f))
+    LayerAnim.POP -> {
+      val k = if (show) 0.55f + 0.45f * backOut(t) else 0.7f + 0.3f * e
+      val w = p.w * k
+      Placement(p.x + (p.w - w) / 2f, p.y + (h - h * k) / 2f, w)
+    }
+    else -> p
+  }
+}
+
+/** 新圖層的預設動畫 */
+fun defaultAnim(kind: LayerKind, w: WidgetType? = null): LayerAnim = when (kind) {
+  LayerKind.STICKER -> LayerAnim.POP
+  LayerKind.TEXT -> LayerAnim.SLIDE_LEFT
+  LayerKind.WIDGET -> when (w?.cat) {
+    WidgetCat.TITLE -> if (w == WidgetType.TITLE_MARQUEE) LayerAnim.SLIDE_UP else LayerAnim.SLIDE_UP
+    WidgetCat.CAPTION -> LayerAnim.TYPE
+    WidgetCat.SOCIAL -> LayerAnim.SLIDE_LEFT
+    WidgetCat.STICKER -> LayerAnim.POP
+    else -> LayerAnim.FADE
+  }
+  else -> LayerAnim.FADE
+}
+
 object LayerOrder {
   /**
    * 濾鏡鏈目前的順序 current、想要的順序 want，回傳可以不動的圖層（最長的「相對順序已正確」子序列）。
@@ -198,10 +242,12 @@ class LayerStore(context: Context) {
       list.forEach { l ->
         val o = JSONObject().put("id", l.id).put("kind", l.kind.name).put("name", l.name).put("visible", l.visible)
           .put("source", l.source).put("gif", l.gif).put("w", l.srcW).put("h", l.srcH)
-          .put("loop", l.loop).put("volume", l.volume.toDouble()).put("flipV", l.flipV).put("autoHide", l.autoHide)
+          .put("loop", l.loop).put("volume", l.volume.toDouble()).put("flipV", l.flipV).put("autoHide", l.autoHide).put("anim", l.anim.name)
         l.widget?.let { w ->
           val wo = JSONObject().put("type", w.type.name).put("text", w.text).put("sub", w.sub).put("seconds", w.seconds)
             .put("hideWhenDone", w.hideWhenDone).put("a", w.scoreA).put("b", w.scoreB)
+            .put("theme", w.chatTheme.name).put("src", w.showSource).put("name", w.showName).put("right", w.alignRight)
+            .put("fade", w.fadeSec).put("opacity", w.opacity.toDouble())
           w.color?.let { wo.put("color", it) }
           o.put("widget", wo)
         }
@@ -251,9 +297,13 @@ class LayerStore(context: Context) {
                 WidgetType.valueOf(w.getString("type")), w.optString("text"), w.optString("sub"),
                 if (w.has("color")) w.getInt("color") else null, w.optInt("seconds", 300), w.optBoolean("hideWhenDone"),
                 w.optInt("a"), w.optInt("b"),
+                runCatching { ChatTheme.valueOf(w.optString("theme")) }.getOrDefault(ChatTheme.DARK),
+                w.optBoolean("src", true), w.optBoolean("name", true), w.optBoolean("right"), w.optInt("fade"),
+                w.optDouble("opacity", 1.0).toFloat(),
               )
             },
             autoHide = o.optInt("autoHide"),
+            anim = runCatching { LayerAnim.valueOf(o.optString("anim")) }.getOrDefault(LayerAnim.FADE),
           )
         }.getOrNull()
       }
