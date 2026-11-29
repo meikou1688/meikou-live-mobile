@@ -1,11 +1,10 @@
 name: Build APK
 
 # main 每次更新：建置＋測試，APK 放在 Actions（要登入 GitHub 才能下載）
-# 推 v* 版本標籤：用正式金鑰簽名，自動發佈到 Releases（任何人都能下載）
+# 版本號（versionName）是新的：用正式金鑰簽名，自動建立 v<版本> 並發佈到 Releases（任何人都能下載）
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -73,31 +72,38 @@ jobs:
           name: MeikouLiveMobile-apk
           path: dist/*
 
+      - name: 這個版本發佈過了嗎
+        id: rel
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.sign.outputs.version }}" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            echo "v${{ steps.sign.outputs.version }} 已經發佈過，這次只建置不發佈"; echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # 只有正式金鑰簽的才發佈，避免測試者裝到換了金鑰、之後無法更新的版本
       - name: 沒有正式金鑰就停止發佈
-        if: startsWith(github.ref, 'refs/tags/v') && steps.sign.outputs.official != 'true'
+        if: steps.rel.outputs.new == 'true' && steps.sign.outputs.official != 'true'
         run: |
           echo "這個 APK 不是用正式金鑰簽的（Secrets 沒設好或密碼錯），不發佈。"
           exit 1
 
-      - name: 版本號要和標籤一致
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          if [ "v${{ steps.sign.outputs.version }}" != "${{ github.ref_name }}" ]; then
-            echo "標籤 ${{ github.ref_name }} 和 APP 版本 v${{ steps.sign.outputs.version }} 不一致"; exit 1
-          fi
-
       - name: 發佈到 Releases
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.rel.outputs.new == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          name: Meikou Live Mobile ${{ github.ref_name }}
+          tag_name: v${{ steps.sign.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Meikou Live Mobile v${{ steps.sign.outputs.version }}
           files: |
             dist/*.apk
             dist/SHA256.txt
           body: |
             ## 下載安裝
-            1. 在 Android 手機下載下面的 **MeikouLiveMobile-${{ github.ref_name }}.apk**，點開安裝。
+            1. 在 Android 手機下載下面的 **MeikouLiveMobile-v${{ steps.sign.outputs.version }}.apk**，點開安裝。
             2. 第一次會要求允許「安裝不明來源的應用程式」；Google Play 安全防護可能跳出警告，因為不是從 Play 商店下載的，選「仍要安裝」即可。
             3. 之後的新版本都可以直接覆蓋安裝，設定不會不見。
 
