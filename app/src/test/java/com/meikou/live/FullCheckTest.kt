@@ -103,3 +103,14 @@ class SrtUrlTest {
     assertEquals("rtmp://h/app/key", srtWithStreamId("rtmp://h/app/key", "x", "p"))
   }
 }
+
+class StereoGainTest {
+  @Test fun gainKeepsLeftAndRightSeparate() {
+    // 左聲道有聲音、右聲道安靜（例如 USB 接收器只開一支麥克風）
+    val b = ByteArray(400)
+    for (i in 0 until 100) { VoiceFx.put(b, 2 * i, 8000); VoiceFx.put(b, 2 * i + 1, 0) }
+    VoiceFx().apply { gain = 1.5f }.process(b)
+    assertEquals(12000f / 32768f, VoiceFx.sample(b, 0), 0.001f)
+    assertEquals(0f, VoiceFx.sample(b, 1), 0.0001f)
+  }
+}

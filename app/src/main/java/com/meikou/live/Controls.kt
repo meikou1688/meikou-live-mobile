@@ -137,6 +137,10 @@ class VoiceFx(private val rate: Int = 44_100) {
     val v = voice; val g = gain
     if (v == Voice.NONE && abs(g - 1f) < 0.01f) return
     val frames = pcm.size / 4
+    if (v == Voice.NONE) {
+      for (i in 0 until pcm.size / 2) put(pcm, i, (sample(pcm, i) * g * 32767f).roundToInt().coerceIn(-32768, 32767))
+      return
+    }
     for (i in 0 until frames) {
       val l = sample(pcm, 2 * i); val r = sample(pcm, 2 * i + 1)
       var x = (l + r) * 0.5f * g

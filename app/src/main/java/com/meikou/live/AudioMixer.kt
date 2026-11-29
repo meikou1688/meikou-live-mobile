@@ -18,6 +18,7 @@ import kotlin.math.roundToInt
 class AudioMixer : CustomAudioEffect() {
   @Volatile var micMuted = false
   private val tracks = CopyOnWriteArrayList<PcmTrack>()
+  private var scratch = ShortArray(0)
 
   fun add(t: PcmTrack) { tracks.add(t) }
   fun remove(t: PcmTrack) { tracks.remove(t); t.release() }
@@ -33,7 +34,8 @@ class AudioMixer : CustomAudioEffect() {
     if (micMuted) pcmBuffer.fill(0) else fx.process(pcmBuffer)
     if (tracks.isNotEmpty()) {
       val samples = pcmBuffer.size / 2
-      val scratch = ShortArray(samples)
+      if (scratch.size < samples) scratch = ShortArray(samples)
+      val scratch = scratch
       for (t in tracks) {
         val n = t.read(scratch, samples)
         if (n > 0) Pcm.mixInto(pcmBuffer, scratch, n, t.volume)

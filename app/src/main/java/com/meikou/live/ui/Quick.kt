@@ -49,7 +49,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -88,7 +87,7 @@ fun AudioMeter(c: StreamController, modifier: Modifier = Modifier) {
   var r by remember { mutableFloatStateOf(0f) }
   LaunchedEffect(Unit) {
     while (true) {
-      withFrameMillis { }
+      kotlinx.coroutines.delay(40)
       val lv = c.levels
       val fresh = SystemClock.elapsedRealtime() - lv.at < 400
       val nl = if (fresh) Pcm.meter(lv.left) else 0f
@@ -186,7 +185,7 @@ private fun HMeter(c: StreamController) {
   var v by remember { mutableFloatStateOf(0f) }
   LaunchedEffect(Unit) {
     while (true) {
-      withFrameMillis { }
+      kotlinx.coroutines.delay(40)
       val lv = c.levels
       val fresh = SystemClock.elapsedRealtime() - lv.at < 400
       val n = if (fresh) Pcm.meter(max(lv.left, lv.right)) else 0f

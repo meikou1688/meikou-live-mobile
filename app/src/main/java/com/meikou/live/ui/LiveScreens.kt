@@ -519,6 +519,7 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
       PrimaryButton(
         "連線", onClick = { connect(CameraLink(url.trim(), name.trim().ifEmpty { "CAM 1" }, passphrase = pass)) },
         modifier = Modifier.fillMaxWidth(), bg = C.Surface2, fg = C.Text,
+        enabled = url.isNotBlank() && (pass.isEmpty() || pass.length in 10..79),
       )
     }
     Text(
