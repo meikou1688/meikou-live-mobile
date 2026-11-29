@@ -270,6 +270,7 @@ class StreamController(private val app: Context) {
   }
 
   fun release() {
+    LiveService.stop(app)
     runCatching { app.unregisterReceiver(batteryRx) }
     runCatching { (app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(netCallback) }
     mics.stop()
@@ -387,6 +388,8 @@ class StreamController(private val app: Context) {
     active.clear()
     lastReports.clear()
     bitrateAdapter.reset()
+    fps = 0
+    syncService()
     return true
   }
 
@@ -419,6 +422,26 @@ class StreamController(private val app: Context) {
     chat.stop()
     studio.stopTally()
     if (aeAfLocked) toggleAeAfLock()
+    if (!isRecording) fps = 0
+    syncService()
+  }
+
+  /**
+   * 直播或錄影時開前景服務（通知列會顯示），切到別的 APP 或關螢幕時，
+   * 相機和麥克風才不會被系統停掉。結束就關掉。
+   */
+  private var serviceOn = false
+  private fun syncService() {
+    val want = isBusy
+    if (want == serviceOn) { if (want) LiveService.update(app, serviceText()); return }
+    serviceOn = want
+    if (want) LiveService.start(app, serviceText()) else LiveService.stop(app)
+  }
+
+  private fun serviceText(): String = when {
+    link != LinkState.IDLE && isRecording -> "直播中（同時錄影）：$targetLabel"
+    link != LinkState.IDLE -> if (target == Target.CAMERA) "導播機攝影機連線中：$targetLabel" else "直播中：$targetLabel"
+    else -> "錄影中"
   }
 
   private fun updateSlot(route: Route, change: (SlotStatus) -> SlotStatus) {
@@ -520,6 +543,8 @@ class StreamController(private val app: Context) {
         isRecording = true
         recSeconds = 0
         recStartAt = 0
+        if (link == LinkState.IDLE) fps = 0
+        syncService()
         tick()
       } catch (e: Exception) {
         message = "無法開始錄影：${e.message}"
@@ -528,6 +553,8 @@ class StreamController(private val app: Context) {
       stream.stopRecord()
       isRecording = false
       recStartAt = 0
+      if (link == LinkState.IDLE) fps = 0
+      syncService()
       recFile?.let { exportToGallery(it) }
     }
   }
@@ -648,9 +675,9 @@ class StreamController(private val app: Context) {
       else runCatching { stream.prepareAudio(44_100, true, audioBitrate, false, n.noiseSuppress) }
     }
     if (o.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
-        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false) !=
+        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true) !=
       n.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
-        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false)) applyCameraSettings()
+        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true)) applyCameraSettings()
   }
 
   /** 把對焦、曝光、白平衡、防手震、閃光燈套到相機上（相機重開後也會再套一次） */
@@ -1192,7 +1219,7 @@ class StreamController(private val app: Context) {
       l.kind == LayerKind.TEXT -> ImageObjectFilterRender().also { f -> textBitmap(l)?.let { f.setImage(it) } ?: return null }
       l.kind == LayerKind.WIDGET -> ImageObjectFilterRender().also { f -> widgetBitmap(l, fresh = true)?.let { f.setImage(it) } ?: return null }
       l.kind == LayerKind.VIDEO -> SurfaceFilterRender { st ->
-        players[l.id]?.let { p -> runCatching { p.setSurface(Surface(st)) } }
+        players[l.id]?.let { p -> runCatching { p.setSurface(videoSurface(l.id, st)) } }
       }
       l.gif -> gifFilters.getOrPut(l.id) {
         ReusableGifFilter().also { f ->
@@ -1327,7 +1354,7 @@ class StreamController(private val app: Context) {
 
   /** 刪掉沒有圖層在用的檔案 */
   private fun purgeFiles() {
-    val used = layers.map { it.source }.toSet()
+    val used = layers.map { it.source }.toSet() + controls.chromaBg
     layerDir.listFiles()?.forEach { if (it.absolutePath !in used) it.delete() }
   }
 
@@ -1415,7 +1442,7 @@ class StreamController(private val app: Context) {
       p.isLooping = l.loop
       p.setOnPreparedListener {
         if (players[l.id] !== p) return@setOnPreparedListener
-        (filters[l.id] as? SurfaceFilterRender)?.surfaceTexture?.let { st -> runCatching { p.setSurface(Surface(st)) } }
+        (filters[l.id] as? SurfaceFilterRender)?.surfaceTexture?.let { st -> runCatching { p.setSurface(videoSurface(l.id, st)) } }
         p.start()
         playerStart[l.id] = SystemClock.elapsedRealtime()
         val duration = p.duration.toLong()
@@ -1444,8 +1471,16 @@ class StreamController(private val app: Context) {
     mixer.add(track)
   }
 
+  /** 影片畫面要畫到濾鏡的 SurfaceTexture；同一個 texture 重複用同一個 Surface */
+  private val videoSurfaces = HashMap<String, Pair<android.graphics.SurfaceTexture, Surface>>()
+  private fun videoSurface(id: String, st: android.graphics.SurfaceTexture): Surface {
+    videoSurfaces[id]?.let { (t, s) -> if (t === st && s.isValid) return s; s.release() }
+    return Surface(st).also { videoSurfaces[id] = st to it }
+  }
+
   private fun stopMedia(id: String) {
     players.remove(id)?.let { runCatching { it.stop() }; it.release() }
+    videoSurfaces.remove(id)?.second?.release()
     playerStart.remove(id)
     tracks.remove(id)?.let { mixer.remove(it) }
   }

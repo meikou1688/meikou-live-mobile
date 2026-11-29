@@ -93,7 +93,7 @@ fun LiveOverlay(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         c.slots.values.forEach { SlotPill(it) }
-        NetworkPill(c)
+        if (!c.controls.showStats) NetworkPill(c)
       }
     }
   }

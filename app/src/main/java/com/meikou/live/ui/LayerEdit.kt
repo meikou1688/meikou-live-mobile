@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 @Composable
 fun LayerEditOverlay(c: StreamController, id: String, onDone: () -> Unit) {
   val layer = c.layer(id)
-  if (layer == null) { onDone(); return }
+  if (layer == null) { androidx.compose.runtime.LaunchedEffect(Unit) { onDone() }; return }
   val density = LocalDensity.current
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val sw = constraints.maxWidth.toFloat()

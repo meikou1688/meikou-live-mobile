@@ -96,6 +96,18 @@ class MainActivity : ComponentActivity() {
           granted = hasPermissions()
         }
         LaunchedEffect(Unit) { if (!granted) launcher.launch(requiredPermissions) }
+        // 通知權限（Android 13 以上）：直播中通知列會顯示「直播中」；不給也能直播
+        val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+        LaunchedEffect(granted) {
+          if (granted && Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            val prefs = getSharedPreferences("meikou_live", MODE_PRIVATE)
+            if (!prefs.getBoolean("asked_notify", false)) {
+              prefs.edit().putBoolean("asked_notify", true).apply()
+              notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+          }
+        }
 
         if (granted) {
           MeikouApp(vm.controller, onOpenGallery = ::openGallery, onDim = ::setDim,

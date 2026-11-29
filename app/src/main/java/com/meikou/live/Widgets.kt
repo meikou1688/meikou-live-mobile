@@ -183,7 +183,14 @@ object Widgets {
     val n = (total * ctx.reveal).toInt()
     val part = spec.copy(text = spec.text.take(n), sub = if (n > spec.text.length) spec.sub.take(n - spec.text.length) else "")
     val (b, c) = bmp(full.width.toFloat(), full.height.toFloat(), reuse)
-    if (n > 0) c.drawBitmap(renderFull(part, ctx.copy(reveal = 1f), null), 0f, 0f, null)
+    if (n > 0) {
+      val pb = renderFull(part, ctx.copy(reveal = 1f), null)
+      val centered = spec.type == WidgetType.TITLE_TWO_LINE || spec.type == WidgetType.TITLE_BIG || spec.type == WidgetType.STICKER_STAMP
+      val dx = if (centered) (b.width - pb.width) / 2f else 0f
+      val dy = if (spec.type == WidgetType.STICKER_STAMP) (b.height - pb.height) / 2f else 0f
+      c.drawBitmap(pb, dx, dy, null)
+      pb.recycle()
+    }
     full.recycle()
     return b
   }

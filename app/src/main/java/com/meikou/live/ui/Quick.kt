@@ -134,38 +134,45 @@ fun StatsBar(c: StreamController, modifier: Modifier = Modifier) {
   if (!c.controls.showStats) return
   val busy = c.isBusy
   val live = c.link != com.meikou.live.LinkState.IDLE
+  // 直式手機寬度只有 360–410dp：字和間距縮小，整條約 330dp，不會擠掉右邊的 ✕
+  val fs = 11.sp
+  val ic = Modifier.size(14.dp)
+  val warn = live && c.link == com.meikou.live.LinkState.LIVE && !c.networkOk
   Row(
-    modifier.clip(RoundedCornerShape(12.dp)).background(C.Glass).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(start = 10.dp, end = 2.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     val netIcon = if (c.netType == "cell") R.drawable.ic_cell else R.drawable.ic_wifi
-    Icon(painterResource(netIcon), null, tint = if (c.netType == "none") C.Red else C.Text, modifier = Modifier.size(15.dp))
-    Text(if (busy && c.fps > 0) "${c.fps}fps" else "-fps", color = C.Text, fontSize = 12.sp, maxLines = 1)
-    Icon(painterResource(R.drawable.ic_signal), null, tint = C.Text, modifier = Modifier.size(15.dp).padding(start = 2.dp))
-    Text(if (live && c.bitrateKbps > 0) "${c.bitrateKbps}kbps" else "-kbps", color = C.Text, fontSize = 12.sp, maxLines = 1)
+    Icon(painterResource(netIcon), if (c.netType == "cell") "行動網路" else "Wi-Fi",
+      tint = if (c.netType == "none") C.Red else C.Text, modifier = ic)
+    Text(if (busy && c.fps > 0) "${c.fps}fps" else "-fps", color = C.Text, fontSize = fs, maxLines = 1, softWrap = false)
+    Icon(painterResource(R.drawable.ic_signal), null, tint = if (warn) Color(0xFFF2C14E) else C.Text, modifier = ic.padding(start = 2.dp))
+    Text(if (live && c.bitrateKbps > 0) "${c.bitrateKbps}kbps" else "-kbps", color = if (warn) Color(0xFFF2C14E) else C.Text,
+      fontSize = fs, maxLines = 1, softWrap = false)
     c.battery?.let { b ->
       BatteryIcon(b, c.charging)
-      Text("$b%", color = if (b <= 15 && !c.charging) C.Red else C.Text, fontSize = 12.sp, maxLines = 1)
+      Text("$b%", color = if (b <= 15 && !c.charging) C.Red else C.Text, fontSize = fs, maxLines = 1, softWrap = false)
     }
     c.chat.totalViewers?.let { v ->
-      Icon(painterResource(R.drawable.ic_eye), null, tint = C.Text, modifier = Modifier.size(15.dp))
-      Text("$v", color = C.Text, fontSize = 12.sp, maxLines = 1)
+      Icon(painterResource(R.drawable.ic_eye), "觀看人數", tint = C.Text, modifier = ic)
+      Text("$v", color = C.Text, fontSize = fs, maxLines = 1, softWrap = false)
     }
     Icon(painterResource(if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic), null,
-      tint = if (c.micMuted) C.Red else C.Text, modifier = Modifier.size(15.dp))
-    HMeter(c)
+      tint = if (c.micMuted) C.Red else C.Text, modifier = ic)
+    // 麥克風只在錄影／直播時才開，待機時沒有音量可以顯示
+    if (busy) HMeter(c) else Text("待機", color = C.Muted, fontSize = fs, maxLines = 1, softWrap = false)
     Box(
-      Modifier.size(30.dp).clip(CircleShape).clickable { c.updateControls(c.controls.copy(showStats = false)); c.message = "狀態列已關閉，可在控制面板打開" }
+      Modifier.size(28.dp).clip(CircleShape).clickable { c.updateControls(c.controls.copy(showStats = false)); c.message = "狀態列已關閉，可在控制面板打開" }
         .semantics { contentDescription = "關閉狀態列" },
       contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(R.drawable.ic_close), null, tint = C.Text, modifier = Modifier.size(14.dp)) }
+    ) { Icon(painterResource(R.drawable.ic_close), null, tint = C.Text, modifier = Modifier.size(13.dp)) }
   }
 }
 
 @Composable
 private fun BatteryIcon(level: Int, charging: Boolean) {
   Row(verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(22.dp, 11.dp).border(1.5.dp, C.Text, RoundedCornerShape(3.dp)).padding(2.dp)) {
+    Box(Modifier.size(20.dp, 10.dp).border(1.5.dp, C.Text, RoundedCornerShape(3.dp)).padding(2.dp)) {
       Box(Modifier.fillMaxHeight().fillMaxWidth((level / 100f).coerceIn(0.05f, 1f)).clip(RoundedCornerShape(1.dp))
         .background(if (charging) C.Green else if (level <= 15) C.Red else C.Green))
     }
@@ -186,7 +193,7 @@ private fun HMeter(c: StreamController) {
       v = max(n, v * 0.88f)
     }
   }
-  Box(Modifier.size(64.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF))) {
+  Box(Modifier.size(44.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF))) {
     Box(Modifier.fillMaxHeight().fillMaxWidth(if (c.micMuted) 0f else v.coerceIn(0f, 1f)).clip(RoundedCornerShape(3.dp))
       .background(if (v > 0.93f) C.Red else if (v > 0.78f) Color(0xFFF2C14E) else C.Green))
   }

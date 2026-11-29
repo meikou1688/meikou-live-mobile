@@ -127,12 +127,15 @@ object Fit {
     if (srcW <= 0 || srcH <= 0) return Placement(0.3f, 0.3f, 0.4f)
     fun h(w: Float) = heightOf(w, srcW, srcH, outW, outH)
     if (anchor == Anchor.FULL) return fill(srcW, srcH, outW, outH)
-    var w = min(srcW / basisWidth(portrait), 1f)
-    if (h(w) > 1f) w /= h(w)
     val mx = 0.04f
     val my = mx * outW / outH * (if (portrait) 1.6f else 1f)
+    var w = min(srcW / basisWidth(portrait), 1f)
+    // 靠邊的位置要留邊：太寬的就縮到放得下（滿寬的跑馬燈除外）
+    if (anchor != Anchor.BOTTOM_FULL) w = min(w, 1f - 2f * mx)
+    val maxH = if (anchor == Anchor.BOTTOM_FULL) 1f else 1f - 2f * my
+    if (h(w) > maxH) w *= maxH / h(w)
     val hh = h(w)
-    return when (anchor) {
+    val p = when (anchor) {
       Anchor.TOP_CENTER -> Placement((1f - w) / 2f, my + if (portrait) 0.04f else 0.02f, w)
       Anchor.TOP_RIGHT -> Placement(1f - w - mx, my, w)
       Anchor.BOTTOM_LEFT -> Placement(mx, 1f - hh - my, w)
@@ -142,6 +145,7 @@ object Fit {
       Anchor.LEFT_MIDDLE -> Placement(mx, (1f - hh) / 2f, w)
       else -> centered(w, ::h)
     }
+    return Placement(p.x.coerceIn(0f, (1f - w).coerceAtLeast(0f)), p.y.coerceIn(0f, (1f - hh).coerceAtLeast(0f)), w)
   }
 
   /** 滿版：塞滿整個畫面寬或高（比例不同時置中，不裁切） */

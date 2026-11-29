@@ -143,7 +143,8 @@ fun StudioOverlay(
   if (!landscape) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
       // 右側工具在上方列與下方控制面板（約 200dp）之間
-      val labels = maxHeight >= labeledColumnHeight(4, 14.dp, extra = 76.dp + 210.dp)
+      val labels = maxHeight >= labeledColumnHeight(4, 14.dp,
+        extra = (if (c.controls.showStats) 108.dp else 76.dp) + 210.dp + 48.dp)
       Box(Modifier.fillMaxSize().windowInsetsPadding(safe)) {
         // 上方列
         Row(
