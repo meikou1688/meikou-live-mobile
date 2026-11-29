@@ -55,6 +55,8 @@ data class Controls(
   val autoSave: Boolean = false,
   /** 音量鍵／藍牙遙控器控制 */
   val remote: Boolean = false,
+  /** 直播狀態列（fps、位元率、電量、觀看人數、收音） */
+  val showStats: Boolean = true,
 ) {
   fun toJson(): String = JSONObject().apply {
     put("torch", torch); put("fill", fill); put("mirror", mirrorFront); put("stab", stabilization)
@@ -62,7 +64,7 @@ data class Controls(
     put("aeLock", aeLock); put("awbLock", awbLock); put("me", manualExposure); put("iso", iso); put("shutter", shutter)
     put("chroma", chroma); put("chromaBg", chromaBg); put("chromaS", chromaSensitive.toDouble())
     put("ns", noiseSuppress); put("gain", micGain.toDouble()); put("voice", voice.name)
-    put("autoSave", autoSave); put("remote", remote)
+    put("autoSave", autoSave); put("remote", remote); put("stats", showStats)
   }.toString()
 
   companion object {
@@ -80,7 +82,7 @@ data class Controls(
         chromaSensitive = o.optDouble("chromaS", 2.5).toFloat(),
         noiseSuppress = o.optBoolean("ns", true), micGain = o.optDouble("gain", 1.0).toFloat(),
         voice = runCatching { Voice.valueOf(o.optString("voice")) }.getOrDefault(Voice.NONE),
-        autoSave = o.optBoolean("autoSave"), remote = o.optBoolean("remote"),
+        autoSave = o.optBoolean("autoSave"), remote = o.optBoolean("remote"), showStats = o.optBoolean("stats", true),
       )
     }.getOrDefault(Controls())
   }

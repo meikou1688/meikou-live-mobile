@@ -85,8 +85,9 @@ fun LiveOverlay(
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LiveBadge(c.liveSeconds, c.link == LinkState.RETRYING, c.link == LinkState.CONNECTING)
         AudioMeter(c)
-        ViewersPill(c)
+        if (!c.controls.showStats) ViewersPill(c)
       }
+      StatsBar(c)
       Row(
         Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -123,6 +123,75 @@ private fun MeterBar(v: Float, muted: Boolean) {
   }
 }
 
+// ---------------- 直播狀態列 ----------------
+
+/**
+ * 照 PRISM 的狀態列：網路＋fps、位元率、電量、觀看人數、收音音量條，右邊 ✕ 可以關掉（控制面板可再打開）。
+ * 沒在直播／錄影時顯示「-」。
+ */
+@Composable
+fun StatsBar(c: StreamController, modifier: Modifier = Modifier) {
+  if (!c.controls.showStats) return
+  val busy = c.isBusy
+  val live = c.link != com.meikou.live.LinkState.IDLE
+  Row(
+    modifier.clip(RoundedCornerShape(12.dp)).background(C.Glass).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    val netIcon = if (c.netType == "cell") R.drawable.ic_cell else R.drawable.ic_wifi
+    Icon(painterResource(netIcon), null, tint = if (c.netType == "none") C.Red else C.Text, modifier = Modifier.size(15.dp))
+    Text(if (busy && c.fps > 0) "${c.fps}fps" else "-fps", color = C.Text, fontSize = 12.sp, maxLines = 1)
+    Icon(painterResource(R.drawable.ic_signal), null, tint = C.Text, modifier = Modifier.size(15.dp).padding(start = 2.dp))
+    Text(if (live && c.bitrateKbps > 0) "${c.bitrateKbps}kbps" else "-kbps", color = C.Text, fontSize = 12.sp, maxLines = 1)
+    c.battery?.let { b ->
+      BatteryIcon(b, c.charging)
+      Text("$b%", color = if (b <= 15 && !c.charging) C.Red else C.Text, fontSize = 12.sp, maxLines = 1)
+    }
+    c.chat.totalViewers?.let { v ->
+      Icon(painterResource(R.drawable.ic_eye), null, tint = C.Text, modifier = Modifier.size(15.dp))
+      Text("$v", color = C.Text, fontSize = 12.sp, maxLines = 1)
+    }
+    Icon(painterResource(if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic), null,
+      tint = if (c.micMuted) C.Red else C.Text, modifier = Modifier.size(15.dp))
+    HMeter(c)
+    Box(
+      Modifier.size(30.dp).clip(CircleShape).clickable { c.updateControls(c.controls.copy(showStats = false)); c.message = "狀態列已關閉，可在控制面板打開" }
+        .semantics { contentDescription = "關閉狀態列" },
+      contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(R.drawable.ic_close), null, tint = C.Text, modifier = Modifier.size(14.dp)) }
+  }
+}
+
+@Composable
+private fun BatteryIcon(level: Int, charging: Boolean) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(22.dp, 11.dp).border(1.5.dp, C.Text, RoundedCornerShape(3.dp)).padding(2.dp)) {
+      Box(Modifier.fillMaxHeight().fillMaxWidth((level / 100f).coerceIn(0.05f, 1f)).clip(RoundedCornerShape(1.dp))
+        .background(if (charging) C.Green else if (level <= 15) C.Red else C.Green))
+    }
+    Box(Modifier.size(2.dp, 5.dp).background(C.Text))
+  }
+}
+
+/** 橫的收音音量條 */
+@Composable
+private fun HMeter(c: StreamController) {
+  var v by remember { mutableFloatStateOf(0f) }
+  LaunchedEffect(Unit) {
+    while (true) {
+      withFrameMillis { }
+      val lv = c.levels
+      val fresh = SystemClock.elapsedRealtime() - lv.at < 400
+      val n = if (fresh) Pcm.meter(max(lv.left, lv.right)) else 0f
+      v = max(n, v * 0.88f)
+    }
+  }
+  Box(Modifier.size(64.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF))) {
+    Box(Modifier.fillMaxHeight().fillMaxWidth(if (c.micMuted) 0f else v.coerceIn(0f, 1f)).clip(RoundedCornerShape(3.dp))
+      .background(if (v > 0.93f) C.Red else if (v > 0.78f) Color(0xFFF2C14E) else C.Green))
+  }
+}
+
 // ---------------- 圖層快捷列 ----------------
 
 /**

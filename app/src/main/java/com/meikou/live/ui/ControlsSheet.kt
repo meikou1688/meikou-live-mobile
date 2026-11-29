@@ -73,6 +73,8 @@ fun ControlsSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit, 
 
     SectionLabel("直播")
     Card {
+      ToggleLine("直播狀態列", "fps、位元率、電量、觀看人數、收音音量", k.showStats) { set(k.copy(showStats = it)) }
+      Divider()
       ToggleLine("自動儲存影片", "直播時同時在手機錄一份，存到相簿", k.autoSave) { set(k.copy(autoSave = it)) }
       Divider()
       ToggleLine("遙控器／音量鍵", "音量＋、藍牙自拍遙控器、Enter＝主按鈕（開始錄影／直播、停止錄影）；音量－＝麥克風靜音", k.remote) { set(k.copy(remote = it)) }

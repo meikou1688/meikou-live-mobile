@@ -103,6 +103,15 @@ class StreamController(private val app: Context) {
   var camInfo by mutableStateOf(CamInfo()); private set
   private var autoRecording = false
 
+  /** 實際送出的每秒畫格數（直播／錄影時才有） */
+  var fps by mutableStateOf(0); private set
+  /** 電量 %、是否充電中 */
+  var battery by mutableStateOf<Int?>(null); private set
+  var charging by mutableStateOf(false); private set
+  /** 目前網路：wifi／行動網路／有線／沒有 */
+  var netType by mutableStateOf("none"); private set
+  /** 側邊工具列是否展開 */
+  var toolsOpen by mutableStateOf(true)
   /** 變焦按鈕是否展開 */
   var zoomOpen by mutableStateOf(true)
   /** 畫面上的圖層快捷列是否展開 */
@@ -261,6 +270,8 @@ class StreamController(private val app: Context) {
   }
 
   fun release() {
+    runCatching { app.unregisterReceiver(batteryRx) }
+    runCatching { (app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(netCallback) }
     mics.stop()
     stopAllMedia()
     stopStream()
@@ -582,8 +593,36 @@ class StreamController(private val app: Context) {
     runCatching { src.setPreferredDevice(mics.activeDevice()) }
   }
 
+  private val batteryRx = object : android.content.BroadcastReceiver() {
+    override fun onReceive(ctx: Context, i: android.content.Intent) {
+      val level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+      val scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+      if (level >= 0 && scale > 0) battery = level * 100 / scale
+      val st = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+      charging = st == android.os.BatteryManager.BATTERY_STATUS_CHARGING || st == android.os.BatteryManager.BATTERY_STATUS_FULL
+    }
+  }
+  private val netCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+    override fun onCapabilitiesChanged(n: android.net.Network, caps: android.net.NetworkCapabilities) {
+      val t = when {
+        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "cell"
+        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+        else -> "other"
+      }
+      main.post { netType = t }
+    }
+    override fun onLost(n: android.net.Network) { main.post { netType = "none" } }
+  }
+
   init {
     Fonts.init(app)
+    stream.setFpsListener { f -> main.post { fps = f } }
+    runCatching {
+      androidx.core.content.ContextCompat.registerReceiver(app, batteryRx,
+        android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+    runCatching { (app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).registerDefaultNetworkCallback(netCallback) }
     mics.onChanged = { note -> applyMic(); note?.let { message = it } }
     mics.start()
   }

@@ -155,14 +155,22 @@ fun StudioOverlay(
           SelectorPill(info.pill, onPill, Modifier.weight(1f, fill = false).padding(horizontal = 10.dp))
           GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera)
         }
-        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
+        StatsBar(c, Modifier.align(Alignment.TopCenter).padding(top = 62.dp))
+        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopCenter).padding(top = if (c.controls.showStats) 104.dp else 64.dp))
 
-        // 右側工具
+        // 右側工具（可收起）
         Column(
-          Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 12.dp),
+          Modifier.align(Alignment.TopEnd).padding(top = if (c.controls.showStats) 108.dp else 76.dp, end = 12.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
-        ) { SideTools(c, onEffects, labels, onMic) }
+        ) {
+          if (c.toolsOpen) {
+            SideTools(c, onEffects, labels, onMic)
+            CollapseButton(rotation = 180f, desc = "收起工具列") { c.toolsOpen = false }
+          } else {
+            CollapseButton(rotation = 0f, desc = "打開工具列", filled = true) { c.toolsOpen = true }
+          }
+        }
       }
 
       // 控制面板上方：變焦（鏡頭）＋圖層快捷列
@@ -217,7 +225,12 @@ fun StudioOverlay(
     Box(Modifier.fillMaxSize()) {
       Box(Modifier.fillMaxSize().windowInsetsPadding(safe)) {
         // 左側：細長半透明工具列（只有圖示），不擋畫面
-        SlimToolbar(c, onSettings, onEffects, onMic, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 12.dp))
+        if (c.toolsOpen) {
+          SlimToolbar(c, onSettings, onEffects, onMic, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 12.dp))
+        } else {
+          CollapseButton(rotation = -90f, desc = "打開工具列", filled = true,
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 12.dp)) { c.toolsOpen = true }
+        }
         // 上方置中（以整個畫面為準）：圖層鍵＋平台／畫質＋翻轉；打開圖層快捷列時蓋過平台那一顆
         val endGap = if (collapsed) 40.dp else 120.dp
         Row(
@@ -231,7 +244,9 @@ fun StudioOverlay(
             GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera, size = 40.dp)
           }
         }
-        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopCenter).padding(top = if (c.stripOpen) 76.dp else 56.dp))
+        StatsBar(c, Modifier.align(Alignment.TopCenter).padding(top = if (c.stripOpen) 76.dp else 52.dp))
+        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopCenter)
+          .padding(top = (if (c.stripOpen) 76.dp else 52.dp) + if (c.controls.showStats) 44.dp else 0.dp))
         // 最下面一排：狀態（太長會變成「…」，不會擠到變焦）和變焦
         Row(
           Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.dp, bottom = 12.dp, end = endGap + 8.dp),
@@ -402,6 +417,16 @@ private fun Modifier.swipe(vertical: Boolean, towardsPositive: Boolean, onSwipe:
     }
   }
 
+/** 收起／打開工具列的小按鈕；filled＝收起後留下的那顆 */
+@Composable
+private fun CollapseButton(rotation: Float, desc: String, filled: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+  Box(
+    modifier.size(if (filled) 42.dp else 34.dp).clip(CircleShape).background(if (filled) Color(0x8C0E0F12) else Color(0x400E0F12))
+      .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = desc },
+    contentAlignment = Alignment.Center,
+  ) { Icon(painterResource(R.drawable.ic_chevron_down), null, tint = C.Text, modifier = Modifier.size(18.dp).rotate(rotation)) }
+}
+
 /** 橫式用：一條細長半透明膠囊，按鈕沒有各自的底色 */
 @Composable
 private fun SlimToolbar(c: StreamController, onSettings: () -> Unit, onEffects: (EffectsTab) -> Unit, onMic: () -> Unit, modifier: Modifier) {
@@ -421,6 +446,12 @@ private fun SlimToolbar(c: StreamController, onSettings: () -> Unit, onEffects: 
       onLongClick = onMic,
       onClick = c::toggleMic,
     )
+    // 收起
+    Box(
+      Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button) { c.toolsOpen = false }
+        .semantics { contentDescription = "收起工具列" },
+      contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(R.drawable.ic_chevron_down), null, tint = C.Muted, modifier = Modifier.size(16.dp).rotate(180f)) }
   }
 }
 
