@@ -245,7 +245,7 @@ object Widgets {
         val (b, c) = bmp(w, h, reuse)
         val bg = p(1f, 0).apply { shader = LinearGradient(0f, h, w, 0f, 0xFF8EC5FC.toInt(), 0xFFC38FE8.toInt(), Shader.TileMode.CLAMP) }
         c.drawRoundRect(RectF(0f, 0f, w, h), 14f * s, 14f * s, bg)
-        val lp = p(26f * s, Color.WHITE); c.drawText(spec.text, 26f * s, 46f * s, lp)
+        val lp = p(26f * s, Color.WHITE); c.drawText(fitText(lp, spec.text, w - 52f * s, 26f * s, 18f * s), 26f * s, 46f * s, lp)
         val parts = listOf(rem / 3600, rem / 60 % 60, rem % 60); val names = listOf("HOUR", "MINUTES", "SECONDS")
         val box = 100f * s; val gap = (w - 52f * s - box * 3) / 2
         val np = p(58f * s, Color.WHITE); np.textAlign = Paint.Align.CENTER
@@ -319,8 +319,8 @@ object Widgets {
         val fold = android.graphics.Path().apply { moveTo(w - 40f * s, h); lineTo(w, h - 40f * s); lineTo(w, h); close() }
         c.drawPath(fold, p(1f, dark))
         c.drawRect(36f * s, 44f * s, w - 36f * s, 124f * s, p(1f, dark))
-        val tp = p(46f * s, Color.WHITE); tp.textSize = fitSize(tp, spec.text, w - 100f * s, 46f * s)
-        c.drawText(spec.text, 52f * s, baseline(44f * s, 80f * s, tp), tp)
+        val tp = p(46f * s, Color.WHITE); val ch = fitText(tp, spec.text, w - 100f * s, 46f * s, 30f * s)
+        c.drawText(ch, 52f * s, baseline(44f * s, 80f * s, tp), tp)
         val lp = p(42f * s, dark); c.drawText("訂閱 Subscribe", 44f * s, 196f * s, lp); c.drawText("按讚 & 留言！", 44f * s, 262f * s, lp)
         val ep = p(54f * s, dark, BOLD); ep.textAlign = Paint.Align.CENTER
         listOf("🔔", "❤", "💬").forEachIndexed { i, e -> c.drawText(e, w * (0.22f + i * 0.28f), 352f * s, ep) }
@@ -341,11 +341,13 @@ object Widgets {
       WidgetType.STICKER_STAMP -> {
         val col = spec.color ?: 0xFFE8554E.toInt()
         val tp = p(64f * s, OverlayBitmaps.textOn(col)); val tw = tp.measureText(spec.text) + 80f * s; val th = 110f * s
-        val d = kotlin.math.hypot(tw, th)
-        val (b, c) = bmp(d, d * 0.6f, reuse)
-        c.save(); c.rotate(-8f, d / 2, d * 0.3f)
-        val r = RectF(d / 2 - tw / 2, d * 0.3f - th / 2, d / 2 + tw / 2, d * 0.3f + th / 2)
-        c.drawRect(r, p(1f, col)); tp.textAlign = Paint.Align.CENTER; c.drawText(spec.text, d / 2, baseline(r.top, th, tp), tp)
+        // 轉 8 度後剛好包住的大小（不留一大塊透明，拖曳時的框才會貼著標籤）
+        val rad = Math.toRadians(8.0); val cs = kotlin.math.cos(rad).toFloat(); val sn = kotlin.math.sin(rad).toFloat()
+        val bw = tw * cs + th * sn + 8f * s; val bh = tw * sn + th * cs + 8f * s
+        val (b, c) = bmp(bw, bh, reuse)
+        c.save(); c.rotate(-8f, bw / 2, bh / 2)
+        val r = RectF(bw / 2 - tw / 2, bh / 2 - th / 2, bw / 2 + tw / 2, bh / 2 + th / 2)
+        c.drawRect(r, p(1f, col)); tp.textAlign = Paint.Align.CENTER; c.drawText(spec.text, bw / 2, baseline(r.top, th, tp), tp)
         c.restore(); b
       }
       WidgetType.STICKER_TILES -> {
@@ -366,10 +368,13 @@ object Widgets {
         val (b, c) = bmp(w, h, reuse)
         c.drawRoundRect(RectF(0f, 0f, w, h), 14f * s, 14f * s, p(1f, 0xE6101114.toInt()))
         val np = p(40f * s, Color.WHITE); val sp = p(64f * s, Color.WHITE); sp.textAlign = Paint.Align.CENTER
-        np.textSize = minOf(fitSize(np, spec.text, 250f * s, 40f * s), fitSize(np, spec.sub, 250f * s, 40f * s))
+        // 隊名太長：先縮小到 26，再放不下就截斷（不會小到看不清楚）
+        val home = fitText(np, spec.text, 250f * s, 40f * s, 26f * s); val homeSize = np.textSize
+        val away = fitText(np, spec.sub, 250f * s, 40f * s, 26f * s)
+        np.textSize = minOf(homeSize, np.textSize)
         c.drawRect(0f, 0f, 16f * s, h, p(1f, 0xFFE0263A.toInt())); c.drawRect(w - 16f * s, 0f, w, h, p(1f, 0xFF2F6FEB.toInt()))
-        c.drawText(spec.text, 36f * s, baseline(0f, h, np), np)
-        np.textAlign = Paint.Align.RIGHT; c.drawText(spec.sub, w - 36f * s, baseline(0f, h, np), np)
+        c.drawText(home, 36f * s, baseline(0f, h, np), np)
+        np.textAlign = Paint.Align.RIGHT; c.drawText(away, w - 36f * s, baseline(0f, h, np), np)
         c.drawRoundRect(RectF(w / 2 - 130f * s, 10f * s, w / 2 + 130f * s, h - 10f * s), 10f * s, 10f * s, p(1f, 0x33FFFFFF))
         drawTab(c, "${spec.scoreA}", w / 2 - 70f * s, baseline(0f, h, sp), sp)
         c.drawText(":", w / 2, baseline(0f, h, sp), sp)
@@ -382,6 +387,16 @@ object Widgets {
 
   private fun remaining(spec: WidgetSpec, ctx: WidgetCtx): Int =
     max(0L, spec.seconds - ctx.elapsedMs / 1000).toInt()
+
+  /** 先縮小字（最小 min），還放不下就截斷加「…」，回傳要畫的文字 */
+  private fun fitText(p: Paint, text: String, maxW: Float, start: Float, min: Float): String {
+    p.textSize = start
+    while (p.textSize > min && p.measureText(text) > maxW) p.textSize = maxOf(min, p.textSize * 0.92f)
+    if (p.measureText(text) <= maxW) return text
+    var t = text
+    while (t.isNotEmpty() && p.measureText("$t…") > maxW) t = t.dropLast(1)
+    return "$t…"
+  }
 
   private fun fitSize(p: Paint, text: String, maxW: Float, start: Float): Float {
     var size = start; p.textSize = size
@@ -507,8 +522,8 @@ object Widgets {
       }
     }
     if (capH > 0) {
-      val tp = p(34f * s, INK); tp.textAlign = Paint.Align.CENTER; tp.textSize = fitSize(tp, spec.sub, size - 30f * s, 34f * s)
-      c.drawText(spec.sub, size / 2, baseline(size - 8f * s, capH, tp), tp)
+      val tp = p(34f * s, INK); tp.textAlign = Paint.Align.CENTER; val cap = fitText(tp, spec.sub, size - 30f * s, 34f * s, 22f * s)
+      c.drawText(cap, size / 2, baseline(size - 8f * s, capH, tp), tp)
     }
     return b
   }
