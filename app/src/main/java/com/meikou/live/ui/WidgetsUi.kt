@@ -113,8 +113,9 @@ fun WidgetEditor(c: StreamController, start: WidgetSpec, editingId: String?, onD
   var showName by remember(start) { mutableStateOf(start.showName) }
   var right by remember(start) { mutableStateOf(start.alignRight) }
   var fadeSec by remember(start) { mutableIntStateOf(start.fadeSec) }
+  var opacity by remember(start) { mutableStateOf(start.opacity) }
   val spec = start.copy(text = text, sub = sub, color = color, seconds = seconds, hideWhenDone = hideDone,
-    chatTheme = theme, showSource = showSource, showName = showName, alignRight = right, fadeSec = fadeSec)
+    chatTheme = theme, showSource = showSource, showName = showName, alignRight = right, fadeSec = fadeSec, opacity = opacity)
 
   Row(verticalAlignment = Alignment.CenterVertically) {
     Icon(painterResource(R.drawable.ic_back), "返回", tint = C.Text,
@@ -176,6 +177,10 @@ fun WidgetEditor(c: StreamController, start: WidgetSpec, editingId: String?, onD
     EditorToggle("靠右對齊", right) { right = it }
     Text("留言自動消失", color = C.Muted, fontSize = 13.sp)
     ChipRow(listOf(0 to "不消失", 10 to "10 秒", 30 to "30 秒", 60 to "1 分"), fadeSec) { fadeSec = it }
+    if (theme != com.meikou.live.ChatTheme.TEXT) {
+      Text("底色透明度", color = C.Muted, fontSize = 13.sp)
+      ChipRow(listOf(1f to "不透明", 0.75f to "75%", 0.5f to "50%", 0.25f to "25%"), opacity) { opacity = it }
+    }
   }
   Text("出現動畫", color = C.Muted, fontSize = 13.sp)
   ChipRow(com.meikou.live.LayerAnim.entries.filter { it != com.meikou.live.LayerAnim.TYPE || Widgets.typeable(t) }.map { it to it.label }, anim) { anim = it }

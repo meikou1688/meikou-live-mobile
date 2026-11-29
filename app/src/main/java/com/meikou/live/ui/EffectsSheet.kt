@@ -456,7 +456,7 @@ private fun SwipeRow(onSwipeRight: () -> Unit, onSwipeLeft: () -> Unit, rightLab
 
 @Composable
 private fun LayerThumb(c: StreamController, l: Layer, modifier: Modifier) {
-  val bmp by produceState<Bitmap?>(null, l.id, l.source, l.text) { value = withContext(Dispatchers.IO) { c.thumbnail(l) } }
+  val bmp by produceState<Bitmap?>(null, l.id, l.source, l.text, l.widget) { value = withContext(Dispatchers.IO) { c.thumbnail(l) } }
   Box(modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF2A2E35)), contentAlignment = Alignment.Center) {
     val b = bmp
     if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize().padding(2.dp), contentScale = ContentScale.Fit)

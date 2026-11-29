@@ -313,7 +313,7 @@ private fun StripChip(
   onDragStart: () -> Unit, onDrag: (Float) -> Unit, onDragEnd: () -> Unit,
 ) {
   var menu by remember { mutableStateOf(false) }
-  val bmp by produceState<Bitmap?>(null, l.id, l.source, l.text) { value = withContext(Dispatchers.IO) { c.thumbnail(l) } }
+  val bmp by produceState<Bitmap?>(null, l.id, l.source, l.text, l.widget) { value = withContext(Dispatchers.IO) { c.thumbnail(l) } }
   val haptic = LocalHapticFeedback.current
   val animShift by animateFloatAsState(shift, label = "shift")
   // 手勢處理只建立一次，裡面要用最新的資料和回呼

@@ -740,7 +740,10 @@ class StreamController(private val app: Context) {
     val b = if (src.startsWith("color:")) {
       val col = runCatching { android.graphics.Color.parseColor(src.removePrefix("color:")) }.getOrDefault(android.graphics.Color.BLACK)
       Bitmap.createBitmap(16, 9, Bitmap.Config.ARGB_8888).apply { eraseColor(col) }
-    } else OverlayBitmaps.fromFile(app, Uri.fromFile(File(src)), 1920)
+    } else OverlayBitmaps.fromFile(app, Uri.fromFile(File(src)), 1920) ?: run {
+      message = "綠幕背景圖片讀不到，先用黑色；可以在控制面板重新選一張"
+      Bitmap.createBitmap(16, 9, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.BLACK) }
+    }
     chromaCache = b
     return b
   }
@@ -1339,7 +1342,8 @@ class StreamController(private val app: Context) {
     setLayers(layers.filterNot { it.id == id })
     syncLayers()
     // 檔案晚一點再刪，讓「復原」來得及
-    main.postDelayed({ purgeFiles() }, 8000)
+    main.removeCallbacks(purgeTask)
+    main.postDelayed(purgeTask, 8000)
     return i
   }
 
@@ -1351,6 +1355,8 @@ class StreamController(private val app: Context) {
     syncLayers()
     syncMedia()
   }
+
+  private val purgeTask = Runnable { purgeFiles() }
 
   /** 刪掉沒有圖層在用的檔案 */
   private fun purgeFiles() {
@@ -1473,14 +1479,14 @@ class StreamController(private val app: Context) {
 
   /** 影片畫面要畫到濾鏡的 SurfaceTexture；同一個 texture 重複用同一個 Surface */
   private val videoSurfaces = HashMap<String, Pair<android.graphics.SurfaceTexture, Surface>>()
-  private fun videoSurface(id: String, st: android.graphics.SurfaceTexture): Surface {
+  private fun videoSurface(id: String, st: android.graphics.SurfaceTexture): Surface = synchronized(videoSurfaces) {
     videoSurfaces[id]?.let { (t, s) -> if (t === st && s.isValid) return s; s.release() }
-    return Surface(st).also { videoSurfaces[id] = st to it }
+    Surface(st).also { videoSurfaces[id] = st to it }
   }
 
   private fun stopMedia(id: String) {
     players.remove(id)?.let { runCatching { it.stop() }; it.release() }
-    videoSurfaces.remove(id)?.second?.release()
+    synchronized(videoSurfaces) { videoSurfaces.remove(id) }?.second?.release()
     playerStart.remove(id)
     tracks.remove(id)?.let { mixer.remove(it) }
   }

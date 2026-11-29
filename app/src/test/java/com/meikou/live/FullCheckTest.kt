@@ -93,3 +93,13 @@ class FullCheckTest {
     assertEquals(0.5f, Pcm.meter(0.001f * 31.6228f), 0.01f) // -30 dB 在中間
   }
 }
+
+class SrtUrlTest {
+  @Test fun passphraseJoinsWithQuestionMarkWhenNeeded() {
+    // 有路徑、沒有 ?：密碼要用 ? 接，不然整個網址會壞掉
+    assertEquals("srt://10.0.0.2:9001/cam1?passphrase=abc12345", srtWithStreamId("srt://10.0.0.2:9001/cam1", "x", "abc12345"))
+    assertEquals("srt://10.0.0.2:9001?streamid=CAM+1&passphrase=abc12345", srtWithStreamId("srt://10.0.0.2:9001", "CAM 1", "abc12345"))
+    assertEquals("srt://h:1?streamid=a&passphrase=p", srtWithStreamId("srt://h:1?streamid=a", "x", "p"))
+    assertEquals("rtmp://h/app/key", srtWithStreamId("rtmp://h/app/key", "x", "p"))
+  }
+}

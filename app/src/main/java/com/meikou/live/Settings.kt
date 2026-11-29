@@ -195,7 +195,7 @@ fun srtWithStreamId(url: String, streamId: String = "meikou", passphrase: String
     u += (if (u.contains('?')) "&" else "?") + "streamid=" + java.net.URLEncoder.encode(streamId, "UTF-8")
   }
   if (passphrase.isNotEmpty() && !u.contains("passphrase=", ignoreCase = true)) {
-    u += "&passphrase=" + java.net.URLEncoder.encode(passphrase, "UTF-8")
+    u += (if (u.contains('?')) "&" else "?") + "passphrase=" + java.net.URLEncoder.encode(passphrase, "UTF-8")
   }
   return u
 }
