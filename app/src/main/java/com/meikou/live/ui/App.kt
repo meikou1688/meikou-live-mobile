@@ -76,12 +76,14 @@ fun MeikouApp(
   // 讓「手機方向」和「輸出方向」永遠一致（不一致時推流函式庫會把畫面旋轉擠壓，疊加圖層會變形）
   LaunchedEffect(landscape) { c.deviceOrientationChanged(!landscape) }
   val busy = c.link != LinkState.IDLE || c.isRecording
-  LaunchedEffect(c.quality.orientation, busy) {
+  // 直播／錄影中要鎖在「輸出的方向」，不能用 SCREEN_ORIENTATION_LOCKED（鎖住「當下」的方向）：
+  // 打開直式的系統相簿選圖片再回來時，「當下」是直式，畫面會被鎖成直的，16:9 的預覽和圖層就被擠歪
+  LaunchedEffect(c.quality.orientation, c.quality.portrait, busy) {
     onRequestOrientation(
       when {
         c.quality.orientation == OrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
         c.quality.orientation == OrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
-        busy -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        busy -> if (c.quality.portrait) ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
         else -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
       },
     )
