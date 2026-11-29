@@ -8,7 +8,7 @@ import kotlin.math.min
 
 /** 圖層種類 */
 enum class LayerKind(val label: String) {
-  IMAGE("圖片"), STICKER("貼圖"), TEXT("姓名標"), LOGO("Logo"), VIDEO("影片"), MUSIC("音樂");
+  IMAGE("圖片"), STICKER("貼圖"), TEXT("姓名標"), LOGO("Logo"), VIDEO("影片"), MUSIC("音樂"), WIDGET("小工具");
 
   /** 會畫在畫面上的種類（音樂沒有畫面） */
   val visual get() = this != MUSIC
@@ -57,6 +57,10 @@ data class Layer(
   val volume: Float = 1f,
   /** 影片上下翻轉（少數手機影片畫面會顛倒時用） */
   val flipV: Boolean = false,
+  /** 小工具的內容 */
+  val widget: WidgetSpec? = null,
+  /** 顯示幾秒後自動隱藏（0＝不會自動隱藏） */
+  val autoHide: Int = 0,
 ) {
   fun placement(portrait: Boolean): Placement? = if (portrait) port else land
   fun withPlacement(portrait: Boolean, p: Placement?) = if (portrait) copy(port = p) else copy(land = p)
@@ -102,6 +106,7 @@ object Fit {
         Placement(1f - w - mx, my + if (portrait) 0.03f else 0f, w)
       }
       LayerKind.STICKER -> centered(if (portrait) 0.42f else 0.24f, ::h)
+      LayerKind.WIDGET -> anchored(Anchor.CENTER, srcW, srcH, outW, outH)
       LayerKind.IMAGE, LayerKind.VIDEO, LayerKind.MUSIC -> {
         val frameAspect = outW.toFloat() / outH
         val imgAspect = srcW.toFloat() / srcH
@@ -111,6 +116,29 @@ object Fit {
         if (h(w) > 1f) w /= h(w)
         centered(w, ::h)
       }
+    }
+  }
+
+  /** 小工具：照原始大小（以 1080p 為基準）放在指定位置 */
+  fun anchored(anchor: Anchor, srcW: Int, srcH: Int, outW: Int, outH: Int): Placement {
+    val portrait = outH > outW
+    if (srcW <= 0 || srcH <= 0) return Placement(0.3f, 0.3f, 0.4f)
+    fun h(w: Float) = heightOf(w, srcW, srcH, outW, outH)
+    if (anchor == Anchor.FULL) return fill(srcW, srcH, outW, outH)
+    var w = min(srcW / basisWidth(portrait), 1f)
+    if (h(w) > 1f) w /= h(w)
+    val mx = 0.04f
+    val my = mx * outW / outH * (if (portrait) 1.6f else 1f)
+    val hh = h(w)
+    return when (anchor) {
+      Anchor.TOP_CENTER -> Placement((1f - w) / 2f, my + if (portrait) 0.04f else 0.02f, w)
+      Anchor.TOP_RIGHT -> Placement(1f - w - mx, my, w)
+      Anchor.BOTTOM_LEFT -> Placement(mx, 1f - hh - my, w)
+      Anchor.BOTTOM_CENTER -> Placement((1f - w) / 2f, 1f - hh - my * 1.6f, w)
+      Anchor.BOTTOM_RIGHT -> Placement(1f - w - mx, 1f - hh - my, w)
+      Anchor.BOTTOM_FULL -> Placement(0f, 1f - hh - my * 0.8f, w)
+      Anchor.LEFT_MIDDLE -> Placement(mx, (1f - hh) / 2f, w)
+      else -> centered(w, ::h)
     }
   }
 
@@ -170,7 +198,13 @@ class LayerStore(context: Context) {
       list.forEach { l ->
         val o = JSONObject().put("id", l.id).put("kind", l.kind.name).put("name", l.name).put("visible", l.visible)
           .put("source", l.source).put("gif", l.gif).put("w", l.srcW).put("h", l.srcH)
-          .put("loop", l.loop).put("volume", l.volume.toDouble()).put("flipV", l.flipV)
+          .put("loop", l.loop).put("volume", l.volume.toDouble()).put("flipV", l.flipV).put("autoHide", l.autoHide)
+        l.widget?.let { w ->
+          val wo = JSONObject().put("type", w.type.name).put("text", w.text).put("sub", w.sub).put("seconds", w.seconds)
+            .put("hideWhenDone", w.hideWhenDone).put("a", w.scoreA).put("b", w.scoreB)
+          w.color?.let { wo.put("color", it) }
+          o.put("widget", wo)
+        }
         l.land?.let { o.put("land", place(it)) }
         l.port?.let { o.put("port", place(it)) }
         l.text?.let { t ->
@@ -212,6 +246,14 @@ class LayerStore(context: Context) {
             loop = o.optBoolean("loop"),
             volume = o.optDouble("volume", 1.0).toFloat(),
             flipV = o.optBoolean("flipV"),
+            widget = o.optJSONObject("widget")?.let { w ->
+              WidgetSpec(
+                WidgetType.valueOf(w.getString("type")), w.optString("text"), w.optString("sub"),
+                if (w.has("color")) w.getInt("color") else null, w.optInt("seconds", 300), w.optBoolean("hideWhenDone"),
+                w.optInt("a"), w.optInt("b"),
+              )
+            },
+            autoHide = o.optInt("autoHide"),
           )
         }.getOrNull()
       }

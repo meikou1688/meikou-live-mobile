@@ -53,7 +53,8 @@ fun LayerEditOverlay(c: StreamController, id: String, onDone: () -> Unit) {
     val sh = constraints.maxHeight.toFloat()
     val outW = c.quality.outWidth
     val outH = c.quality.outHeight
-    val k = min(sw / outW, sh / outH)
+    // 預覽「完整」＝等比例放進螢幕；「填滿」＝等比例放大到蓋滿螢幕（超出的裁掉）
+    val k = if (c.controls.fill) kotlin.math.max(sw / outW, sh / outH) else min(sw / outW, sh / outH)
     val rw = outW * k; val rh = outH * k
     val rx = (sw - rw) / 2f; val ry = (sh - rh) / 2f
     val (pw, ph) = c.layerSize(layer)

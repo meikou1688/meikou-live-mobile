@@ -124,9 +124,10 @@ fun StudioOverlay(
   onGallery: () -> Unit,
   onMic: () -> Unit = {},
   strip: @Composable (Modifier) -> Unit = {},
+  onPlatforms: () -> Unit = onSettings,
 ) {
   val info = modeInfo(c, mode)
-  val onPill = if (mode == Mode.CAM) onCamera else onSettings
+  val onPill = if (mode == Mode.CAM) onCamera else onPlatforms
   val onBig: () -> Unit = when (mode) {
     Mode.LIVE -> c::startPlatformLive
     Mode.REC -> c::toggleRecord

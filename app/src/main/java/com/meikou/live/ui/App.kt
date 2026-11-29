@@ -50,7 +50,7 @@ import com.meikou.live.Target
 import kotlinx.coroutines.delay
 
 enum class Mode(val label: String) { REC("錄影"), LIVE("直播"), CAM("導播機") }
-enum class Sheet { NONE, EFFECTS, DESTINATIONS, CAMERA, MIC }
+enum class Sheet { NONE, EFFECTS, DESTINATIONS, CAMERA, MIC, CONTROLS }
 enum class EffectsTab(val label: String) { BEAUTY("美顏"), FILTER("濾鏡"), LAYERS("圖層"), TEXT("文字") }
 
 @Composable
@@ -93,13 +93,27 @@ fun MeikouApp(
   BackHandler(enabled = sheet == Sheet.NONE && streaming) { confirmEnd = true }
 
   var stickers by remember { mutableStateOf(false) }
+  var widgets by remember { mutableStateOf(false) }
   val openEffects: (EffectsTab) -> Unit = {
     if (it == EffectsTab.TEXT) c.editTextId = null
-    tab = it; stickers = false; sheet = Sheet.EFFECTS
+    tab = it; stickers = false; widgets = false; sheet = Sheet.EFFECTS
   }
-  val openLayers: (EffectsTab, Boolean) -> Unit = { t, st -> tab = t; stickers = st; sheet = Sheet.EFFECTS }
+  val openLayers: (EffectsTab, Boolean) -> Unit = { t, st -> tab = t; stickers = st; widgets = false; sheet = Sheet.EFFECTS }
+  val openWidgets = { tab = EffectsTab.LAYERS; stickers = false; widgets = true; sheet = Sheet.EFFECTS }
+  val openControls = { sheet = Sheet.CONTROLS }
+  // 遙控器／音量鍵：照目前模式按主按鈕；直播中只能在畫面上結束
+  LaunchedEffect(c.remoteTick) {
+    if (c.remoteTick == 0) return@LaunchedEffect
+    when {
+      c.isRecording -> c.toggleRecord()
+      c.link != LinkState.IDLE -> c.message = "直播中：要結束請在畫面上按「結束」"
+      mode == Mode.LIVE -> c.startPlatformLive()
+      mode == Mode.REC -> c.toggleRecord()
+      else -> c.startCameraLink()
+    }
+  }
   val strip: @Composable (Modifier) -> Unit = { m ->
-    LayerStrip(c, onEditLayer = { editingLayer = it; sheet = Sheet.NONE }, onOpenLayers = openLayers, modifier = m)
+    LayerStrip(c, onEditLayer = { editingLayer = it; sheet = Sheet.NONE }, onOpenLayers = openLayers, modifier = m, onOpenWidgets = openWidgets)
   }
   val openMic = { sheet = Sheet.MIC }
 
@@ -114,7 +128,8 @@ fun MeikouApp(
         c, mode, landscape,
         onMode = { mode = it },
         onEffects = openEffects,
-        onSettings = { sheet = Sheet.DESTINATIONS },
+        onSettings = openControls,
+        onPlatforms = { sheet = Sheet.DESTINATIONS },
         onCamera = { sheet = Sheet.CAMERA },
         onMic = openMic,
         strip = strip,
@@ -125,14 +140,16 @@ fun MeikouApp(
         if (c.target == Target.CAMERA) {
           CameraLiveOverlay(c, landscape, onSettings = { sheet = Sheet.CAMERA }, onDim = { dimmed = true })
         } else {
-          LiveOverlay(c, landscape, onEffects = openEffects, onEnd = { confirmEnd = true }, onMic = openMic, strip = strip)
+          LiveOverlay(c, landscape, onEffects = openEffects, onEnd = { confirmEnd = true }, onMic = openMic, strip = strip, onControls = openControls)
         }
       }
     }
 
     when (sheet) {
       Sheet.EFFECTS -> if (editingLayer == null) EffectsSheet(c, landscape, tab, onTab = { tab = it }, onClose = { sheet = Sheet.NONE },
-        onEditLayer = { editingLayer = it; sheet = Sheet.NONE }, startStickers = stickers)
+        onEditLayer = { editingLayer = it; sheet = Sheet.NONE }, startStickers = stickers, startWidgets = widgets)
+      Sheet.CONTROLS -> ControlsSheet(c, landscape, onClose = { sheet = Sheet.NONE },
+        onPlatforms = { sheet = Sheet.DESTINATIONS }, onMic = openMic)
       Sheet.MIC -> MicSheet(c, landscape, onClose = { sheet = Sheet.NONE })
       Sheet.DESTINATIONS -> DestinationsScreen(c, landscape, onClose = { sheet = Sheet.NONE }, onMic = openMic)
       Sheet.CAMERA -> CameraLinkSheet(c, landscape, onClose = { sheet = Sheet.NONE }, onEnd = { confirmEnd = true })

@@ -135,6 +135,7 @@ fun LayerStrip(
   onEditLayer: (String) -> Unit,
   onOpenLayers: (tab: EffectsTab, stickers: Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  onOpenWidgets: () -> Unit = {},
 ) {
   var addMenu by remember { mutableStateOf(false) }
   val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) c.addImageFromUri(uri) }
@@ -200,6 +201,7 @@ fun LayerStrip(
         MenuItem("相簿圖片") { addMenu = false; imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         MenuItem("內建貼圖、國旗、煙火") { addMenu = false; onOpenLayers(EffectsTab.LAYERS, true) }
         MenuItem("姓名標") { addMenu = false; onOpenLayers(EffectsTab.TEXT, false) }
+        MenuItem("小工具（標題、時鐘、倒數、記分板…）") { addMenu = false; onOpenWidgets() }
         MenuItem("影片") { addMenu = false; videoPicker.launch(arrayOf("video/*")) }
         MenuItem("音樂") { addMenu = false; musicPicker.launch(arrayOf("audio/*")) }
         MenuItem("Logo") { addMenu = false; c.addLogo() }
@@ -312,6 +314,12 @@ private fun StripChip(
       MenuItem(if (l.visible) "隱藏" else "顯示") { menu = false; c.setLayerVisible(l.id, !l.visible) }
       if (l.kind.visual) MenuItem("調整位置、大小") { menu = false; onEditLayer(l.id) }
       if (l.kind == LayerKind.TEXT) MenuItem("編輯文字") { menu = false; c.editTextId = l.id; onOpenLayers(EffectsTab.TEXT, false) }
+      if (l.kind == LayerKind.WIDGET) MenuItem("編輯內容") { menu = false; c.editWidgetId = l.id; onOpenLayers(EffectsTab.LAYERS, false) }
+      if (l.widget?.type == com.meikou.live.WidgetType.SCOREBOARD) {
+        MenuItem("${l.widget.text} +1") { c.score(l.id, 1, 0) }
+        MenuItem("${l.widget.sub} +1") { c.score(l.id, 0, 1) }
+        MenuItem("比分歸零") { menu = false; c.score(l.id, 0, 0, reset = true) }
+      }
       MenuItem("往上一層") { menu = false; c.moveLayer(l.id, up = true) }
       MenuItem("往下一層") { menu = false; c.moveLayer(l.id, up = false) }
       DropdownMenuItem(text = { Text("刪除", color = C.Red, fontSize = 14.sp) }, onClick = { menu = false; c.removeLayer(l.id); c.message = "已刪除「${l.name}」" })

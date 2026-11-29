@@ -78,7 +78,7 @@ private val Amber = Color(0xFFF2A33A)
 @Composable
 fun LiveOverlay(
   c: StreamController, landscape: Boolean, onEffects: (EffectsTab) -> Unit, onEnd: () -> Unit,
-  onMic: () -> Unit = {}, strip: @Composable (Modifier) -> Unit = {},
+  onMic: () -> Unit = {}, strip: @Composable (Modifier) -> Unit = {}, onControls: () -> Unit = {},
 ) {
   val header: @Composable () -> Unit = {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,7 +112,7 @@ fun LiveOverlay(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.Top,
         ) {
-          LiveTools(c, onEffects, onMic = onMic)
+          LiveTools(c, onEffects, onMic = onMic, onControls = onControls)
           EndButton(onEnd, Modifier.padding(top = 1.dp))
         }
       }
@@ -120,7 +120,7 @@ fun LiveOverlay(
   } else {
     BoxWithConstraints(Modifier.fillMaxSize()) {
       // 右側五個按鈕：放不下文字時只顯示圖示
-      val labels = maxHeight >= labeledColumnHeight(5, 6.dp, extra = 24.dp)
+      val labels = maxHeight >= labeledColumnHeight(6, 6.dp, extra = 24.dp)
       Box(Modifier.padding(16.dp)) { header() }
       // 下方：留言＋圖層快捷列，右邊是變焦
       Row(
@@ -140,7 +140,7 @@ fun LiveOverlay(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceEvenly,
       ) {
-        LiveTools(c, onEffects, labels, onMic)
+        LiveTools(c, onEffects, labels, onMic, onControls)
         LabeledIcon(R.drawable.ic_stop, "結束", onEnd, bg = C.Red, tint = Color.White, showLabel = labels)
       }
     }
@@ -200,7 +200,7 @@ private fun ChatBubble(m: ChatMessage) {
 }
 
 @Composable
-private fun LiveTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labels: Boolean = true, onMic: () -> Unit = {}) {
+private fun LiveTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labels: Boolean = true, onMic: () -> Unit = {}, onControls: () -> Unit = {}) {
   LabeledIcon(
     if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
     if (c.micMuted) "已靜音" else "麥克風", c::toggleMic,
@@ -209,6 +209,7 @@ private fun LiveTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labe
   LabeledIcon(R.drawable.ic_flip, "翻轉", c::switchCamera, bg = C.Surface2, showLabel = labels)
   LabeledIcon(R.drawable.ic_sparkle, "美顏", { onEffects(EffectsTab.BEAUTY) }, bg = C.Surface2, showLabel = labels)
   LabeledIcon(R.drawable.ic_layers, "圖層", { onEffects(EffectsTab.LAYERS) }, bg = C.Surface2, showLabel = labels)
+  LabeledIcon(R.drawable.ic_tune, "控制", onControls, bg = C.Surface2, showLabel = labels)
 }
 
 @Composable

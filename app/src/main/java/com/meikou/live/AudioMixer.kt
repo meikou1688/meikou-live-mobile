@@ -26,8 +26,11 @@ class AudioMixer : CustomAudioEffect() {
   /** 最近一段送出去的聲音大小（左、右峰值 0–1）和時間，給音量標用 */
   val levels = Levels()
 
+  /** 麥克風的音量和變聲 */
+  val fx = VoiceFx()
+
   override fun process(pcmBuffer: ByteArray): ByteArray {
-    if (micMuted) pcmBuffer.fill(0)
+    if (micMuted) pcmBuffer.fill(0) else fx.process(pcmBuffer)
     if (tracks.isNotEmpty()) {
       val samples = pcmBuffer.size / 2
       val scratch = ShortArray(samples)

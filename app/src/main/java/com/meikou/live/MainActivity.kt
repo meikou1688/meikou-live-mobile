@@ -71,6 +71,13 @@ class MainActivity : ComponentActivity() {
     ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
   }
 
+  /** 音量鍵、藍牙自拍遙控器（要在控制面板打開「遙控器／音量鍵」） */
+  override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+    if (event?.repeatCount == 0 && vm.controller.onRemoteKey(keyCode)) return true
+    if (vm.controller.controls.remote && (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) return true
+    return super.onKeyDown(keyCode, event)
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),

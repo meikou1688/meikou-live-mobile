@@ -17,7 +17,13 @@ import androidx.compose.runtime.setValue
 import com.pedro.common.ConnectChecker
 import com.pedro.common.StreamingStatsReport
 import com.pedro.common.Throughput
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
 import android.media.MediaMetadataRetriever
+import android.view.KeyEvent
+import com.pedro.encoder.input.gl.render.filters.ChromaFilterRender
+import com.pedro.encoder.utils.gl.AspectRatioMode
 import android.media.MediaPlayer
 import android.net.Uri
 import android.view.Surface
@@ -88,8 +94,19 @@ class StreamController(private val app: Context) {
   var physicalLens by mutableStateOf<String?>(null); private set
   /** 主鏡頭等效焦距（mm），顯示用 */
   var mainMm by mutableStateOf<Int?>(null); private set
+  private val controlsStore = ControlsStore(app)
+  /** 相機、音訊、直播的各種開關 */
+  var controls by mutableStateOf(controlsStore.load()); private set
+  /** 遙控器按了一下（畫面那邊會照目前模式執行主按鈕） */
+  var remoteTick by mutableStateOf(0); private set
+  /** 目前相機的能力（曝光範圍、ISO、對焦距離、閃光燈） */
+  var camInfo by mutableStateOf(CamInfo()); private set
+  private var autoRecording = false
+
   /** 畫面上的圖層快捷列是否展開 */
   var stripOpen by mutableStateOf(true)
+  /** 從快捷列要求編輯的小工具 */
+  var editWidgetId by mutableStateOf<String?>(null)
   /** 文字分頁正在編輯的姓名標（null＝新增） */
   var editTextId by mutableStateOf<String?>(null)
   /** 收音來源 */
@@ -208,6 +225,9 @@ class StreamController(private val app: Context) {
     (stream.audioSource as? MicrophoneSource)?.setAudioEffect(mixer)
     applyMic()
     (stream.videoSource as? Camera2Source)?.setCameraCallback(cameraCallbacks)
+    mixer.fx.voice = controls.voice
+    mixer.fx.gain = controls.micGain
+    runCatching { stream.getGlInterface().setAspectRatioMode(if (controls.fill) AspectRatioMode.Fill else AspectRatioMode.Adjust) }
     bitrateAdapter = newAdapter()
     applyEffects()
     return ok
@@ -217,7 +237,7 @@ class StreamController(private val app: Context) {
     // RootEncoder：寬高用橫式數值，rotation=90 代表輸出直式
     stream.prepareVideo(q.resolution.long, q.resolution.short, q.maxVideoBitrate, q.fps, 2,
       if (q.portrait) 90 else 0) &&
-      stream.prepareAudio(44_100, true, audioBitrate)
+      stream.prepareAudio(44_100, true, audioBitrate, false, controls.noiseSuppress)
   } catch (e: IllegalArgumentException) {
     false
   }
@@ -322,6 +342,8 @@ class StreamController(private val app: Context) {
         if (!beginSession(Target.PLATFORM, list.joinToString("、") { it.platform.label })) return
         list.forEach { startSlot(it.platform.name, it.platform.label, it.endpoint()) }
         chat.start(list.map { it.platform }.toSet(), chatConfig)
+        // 直播時同時在手機存一份
+        if (controls.autoSave && !isRecording) { toggleRecord(); autoRecording = isRecording }
       }
     }
   }
@@ -367,6 +389,8 @@ class StreamController(private val app: Context) {
   }
 
   fun stopStream() {
+    if (autoRecording && isRecording) toggleRecord()
+    autoRecording = false
     for (route in active.keys.toList()) {
       runCatching { stream.stopStream(route.type, route.index) }
     }
@@ -540,6 +564,7 @@ class StreamController(private val app: Context) {
       if (physicalLens != null && Build.VERSION.SDK_INT >= 28) runCatching { it.openPhysicalCamera(null) }
       physicalLens = null
       refreshZoomSoon()
+      if (controls.mirrorFront) updateEffects(effects)
     }
   }
 
@@ -558,6 +583,219 @@ class StreamController(private val app: Context) {
   init {
     mics.onChanged = { note -> applyMic(); note?.let { message = it } }
     mics.start()
+  }
+
+  // ---------- 相機、音訊、直播的開關 ----------
+
+  fun updateControls(n: Controls) {
+    val o = controls
+    controls = n
+    controlsStore.save(n)
+    if (o.mirrorFront != n.mirrorFront || o.chroma != n.chroma || o.chromaBg != n.chromaBg || o.chromaSensitive != n.chromaSensitive) {
+      if (o.chromaBg != n.chromaBg) chromaCache = null
+      updateEffects(effects)
+    }
+    if (o.cameraOff != n.cameraOff) syncLayers()
+    if (o.fill != n.fill) runCatching {
+      stream.getGlInterface().setAspectRatioMode(if (n.fill) AspectRatioMode.Fill else AspectRatioMode.Adjust)
+    }
+    mixer.fx.voice = n.voice
+    mixer.fx.gain = n.micGain
+    if (o.noiseSuppress != n.noiseSuppress) {
+      if (isBusy) message = "噪音抑制會在下次開始直播或錄影時生效"
+      else runCatching { stream.prepareAudio(44_100, true, audioBitrate, false, n.noiseSuppress) }
+    }
+    if (o.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
+        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false) !=
+      n.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
+        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false)) applyCameraSettings()
+  }
+
+  /** 把對焦、曝光、白平衡、防手震、閃光燈套到相機上（相機重開後也會再套一次） */
+  fun applyCameraSettings() {
+    val cam = stream.videoSource as? Camera2Source ?: return
+    val k = controls
+    runCatching { if (k.torch && !frontCamera) cam.enableLantern() else if (cam.isLanternEnabled()) cam.disableLantern() }
+    runCatching {
+      if (k.stabilization) { cam.enableVideoStabilization(); cam.enableOpticalVideoStabilization() }
+      else { cam.disableVideoStabilization(); cam.disableOpticalVideoStabilization() }
+    }
+    runCatching {
+      if (k.manualFocus) {
+        cam.disableAutoFocus()
+        val d = k.focus * camInfo.minFocus
+        cam.setCustomRequest { it.set(CaptureRequest.LENS_FOCUS_DISTANCE, d) }
+      } else cam.enableAutoFocus()
+    }
+    runCatching {
+      if (k.manualExposure) {
+        cam.disableAutoExposure()
+        val iso = k.iso.coerceIn(camInfo.isoMin, camInfo.isoMax)
+        val ns = 1_000_000_000L / k.shutter.coerceAtLeast(1)
+        cam.setCustomRequest { b -> b.set(CaptureRequest.SENSOR_SENSITIVITY, iso); b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, ns) }
+      } else {
+        cam.enableAutoExposure()
+        cam.setExposure(k.exposure.coerceIn(camInfo.evMin, camInfo.evMax))
+        if (k.aeLock) cam.enableExposureLock() else cam.disableExposureLock()
+      }
+    }
+    runCatching {
+      cam.enableAutoWhiteBalance(k.whiteBalance.mode)
+      if (k.awbLock) cam.enableWhiteBalanceLock() else cam.disableWhiteBalanceLock()
+    }
+  }
+
+  private fun refreshCamInfo() {
+    val cam = stream.videoSource as? Camera2Source ?: return
+    runCatching {
+      val cm = app.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+      val ch = cm.getCameraCharacteristics(cam.getCurrentCameraId())
+      val ev = ch.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+      val iso = ch.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+      camInfo = CamInfo(
+        evMin = ev?.lower ?: 0, evMax = ev?.upper ?: 0,
+        evStep = ch.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toFloat() ?: 1f,
+        isoMin = iso?.lower ?: 100, isoMax = iso?.upper ?: 3200,
+        minFocus = ch.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f,
+        hasFlash = ch.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true,
+        manualSensor = ch.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+          ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) == true,
+      )
+    }
+  }
+
+  private var chromaCache: Bitmap? = null
+  private fun chromaBitmap(): Bitmap? {
+    chromaCache?.let { return it }
+    val src = controls.chromaBg
+    val b = if (src.startsWith("color:")) {
+      val col = runCatching { android.graphics.Color.parseColor(src.removePrefix("color:")) }.getOrDefault(android.graphics.Color.BLACK)
+      Bitmap.createBitmap(16, 9, Bitmap.Config.ARGB_8888).apply { eraseColor(col) }
+    } else OverlayBitmaps.fromFile(app, Uri.fromFile(File(src)), 1920)
+    chromaCache = b
+    return b
+  }
+
+  /** 綠幕背景用相簿的圖：複製到 APP 資料夾 */
+  fun setChromaImage(uri: Uri) {
+    thread(name = "chroma") {
+      val file = File(layerDir, "chroma_bg.jpg")
+      val ok = runCatching { app.contentResolver.openInputStream(uri)!!.use { i -> file.outputStream().use { i.copyTo(it) } } }.isSuccess
+      main.post {
+        if (ok) { chromaCache = null; updateControls(controls.copy(chroma = true, chromaBg = file.absolutePath)); updateEffects(effects) }
+        else message = "這張圖片讀不到"
+      }
+    }
+  }
+
+  /** 音量鍵、藍牙自拍遙控器、藍牙鍵盤：音量＋／Enter／播放鍵＝主按鈕；音量－＝麥克風靜音 */
+  fun onRemoteKey(code: Int): Boolean {
+    if (!controls.remote) return false
+    return when (code) {
+      KeyEvent.KEYCODE_VOLUME_DOWN -> { toggleMic(); message = if (micMuted) "麥克風已靜音" else "麥克風已開啟"; true }
+      KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE,
+      KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_CAMERA -> { remoteTick++; true }
+      else -> false
+    }
+  }
+
+  // ---------- 小工具（會動的就定時重畫） ----------
+
+  private val widgetSizes = HashMap<String, Pair<Int, Int>>()
+  private val widgetBufs = HashMap<String, Array<Bitmap?>>()
+  private val widgetFlip = HashMap<String, Int>()
+  private val widgetLast = HashMap<String, Long>()
+  private val shownAt = HashMap<String, Long>()
+  private val hideTokens = HashMap<String, Int>()
+  private val doneHidden = HashSet<String>()
+  private var tickerOn = false
+
+  private fun widgetCtx(id: String) = WidgetCtx(
+    scale = textScale(), portrait = quality.portrait,
+    elapsedMs = SystemClock.elapsedRealtime() - (shownAt[id] ?: SystemClock.elapsedRealtime()),
+    now = java.util.Calendar.getInstance(), chat = chat.messages.takeLast(12),
+  )
+
+  private fun widgetBitmap(l: Layer, fresh: Boolean): Bitmap? {
+    val spec = l.widget ?: return null
+    val key = "${l.id}:w:${spec.hashCode()}:${textScale()}:${quality.portrait}"
+    if (!fresh || spec.type.tickMs == 0L) bitmaps[key]?.let { return it }
+    val b = runCatching { Widgets.render(spec, widgetCtx(l.id)) }.getOrNull() ?: return null
+    if (spec.type.tickMs == 0L) {
+      bitmaps.keys.filter { it.startsWith(l.id + ":w:") }.forEach { bitmaps.remove(it) }
+      bitmaps[key] = b
+    }
+    widgetSizes[l.id] = (b.width / textScale()).toInt() to (b.height / textScale()).toInt()
+    return b
+  }
+
+  /** 顯示／隱藏時：記住開始時間（倒數、跑馬燈從頭開始）、排定自動隱藏 */
+  private fun onShownChanged(l: Layer, visible: Boolean) {
+    val token = (hideTokens[l.id] ?: 0) + 1
+    hideTokens[l.id] = token
+    if (visible) {
+      shownAt[l.id] = SystemClock.elapsedRealtime()
+      doneHidden.remove(l.id)
+      if (l.autoHide > 0) main.postDelayed({
+        if (hideTokens[l.id] == token && layer(l.id)?.visible == true) setLayerVisible(l.id, false)
+      }, l.autoHide * 1000L)
+    } else {
+      shownAt.remove(l.id)
+    }
+  }
+
+  private fun ensureWidgetTicker() {
+    if (tickerOn) return
+    if (layers.none { it.visible && it.kind == LayerKind.WIDGET && (it.widget?.type?.tickMs ?: 0) > 0 }) return
+    tickerOn = true
+    main.post(object : Runnable {
+      override fun run() {
+        val animated = layers.filter { it.visible && it.kind == LayerKind.WIDGET && (it.widget?.type?.tickMs ?: 0) > 0 }
+        if (animated.isEmpty()) { tickerOn = false; return }
+        val now = SystemClock.elapsedRealtime()
+        for (l in animated) {
+          val spec = l.widget ?: continue
+          if (now - (widgetLast[l.id] ?: 0L) < spec.type.tickMs) continue
+          widgetLast[l.id] = now
+          if (shownAt[l.id] == null) shownAt[l.id] = now
+          val f = filters[l.id] as? ImageObjectFilterRender ?: continue
+          // 兩張圖輪流畫，避免畫到正在上傳到 GPU 的那一張
+          val bufs = widgetBufs.getOrPut(l.id) { arrayOfNulls(2) }
+          val i = ((widgetFlip[l.id] ?: 0) + 1) % 2
+          widgetFlip[l.id] = i
+          val ctx = widgetCtx(l.id)
+          val b = runCatching { Widgets.render(spec, ctx, bufs[i]) }.getOrNull() ?: continue
+          bufs[i] = b
+          f.setImage(b)
+          if (spec.hideWhenDone && Widgets.isDone(spec, ctx.elapsedMs) && doneHidden.add(l.id)) setLayerVisible(l.id, false)
+        }
+        main.postDelayed(this, 33)
+      }
+    })
+  }
+
+  fun addWidget(spec: WidgetSpec): String {
+    val id = newId()
+    val name = when {
+      spec.type.textLabel != null && spec.text.isNotBlank() && spec.type.cat != WidgetCat.SOCIAL -> spec.text.lines().first().take(16)
+      else -> spec.type.label
+    }
+    addLayer(Layer(id, LayerKind.WIDGET, name, widget = spec))
+    return id
+  }
+
+  /** 記分板加減分 */
+  fun score(id: String, a: Int, b: Int, reset: Boolean = false) {
+    val l = layer(id) ?: return
+    val w = l.widget ?: return
+    val nw = if (reset) w.copy(scoreA = 0, scoreB = 0) else w.copy(scoreA = (w.scoreA + a).coerceAtLeast(0), scoreB = (w.scoreB + b).coerceAtLeast(0))
+    updateLayer(l.copy(widget = nw))
+  }
+
+  fun setAutoHide(id: String, seconds: Int) {
+    val l = layer(id) ?: return
+    setLayers(layers.map { if (it.id == id) it.copy(autoHide = seconds) else it })
+    if (l.visible && seconds > 0) onShownChanged(l.copy(autoHide = seconds), true)
   }
 
   // ---------- 變焦（鏡頭） ----------
@@ -612,7 +850,13 @@ class StreamController(private val app: Context) {
 
   private val cameraCallbacks = object : com.pedro.encoder.input.video.CameraCallbacks {
     override fun onCameraChanged(facing: CameraHelper.Facing) {}
-    override fun onCameraOpened() { main.post { applyPendingZoom() } }
+    override fun onCameraOpened() {
+      main.post {
+        applyPendingZoom()
+        // 相機重開後，手動對焦、曝光、白平衡、閃光燈都要重新套用
+        main.postDelayed({ refreshCamInfo(); applyCameraSettings() }, 250)
+      }
+    }
     override fun onCameraDisconnected() {}
     override fun onCameraError(error: String) {
       main.post {
@@ -722,6 +966,9 @@ class StreamController(private val app: Context) {
   }
 
   private fun buildColorFilters(): List<BaseFilterRender> = buildList {
+    val k = controls
+    if (k.mirrorFront && frontCamera) add(MirrorFilterRender())
+    if (k.chroma) chromaBitmap()?.let { bg -> add(ChromaFilterRender().apply { setImage(bg); setSensitive(k.chromaSensitive) }) }
     val e = effects
     if (e.smooth) add(BeautyFilterRender())
     if (e.whiten > 0.01f) add(BrightnessFilterRender().apply { setBrightness(1f + e.whiten * 0.35f) })
@@ -742,7 +989,8 @@ class StreamController(private val app: Context) {
   /** 讓濾鏡鏈裡的圖層和清單一致：只新增、移除或搬動有變的那幾個 */
   private fun syncLayers() {
     val gl = stream.getGlInterface()
-    val want = layers.filter { it.kind.visual && (it.visible || it.id in fadingOut) }.map { it.id }
+    val want = (if (controls.cameraOff) listOf(CAMOFF) else emptyList()) +
+      layers.filter { it.kind.visual && (it.visible || it.id in fadingOut) }.map { it.id }
     chain.toList().filter { it !in want }.forEach { id ->
       filters.remove(id)?.let { gl.removeFilter(it) }
       chain.remove(id)
@@ -757,6 +1005,16 @@ class StreamController(private val app: Context) {
     for (id in want) {
       if (chain.getOrNull(pos) == id) { pos++; continue }
       if (id in chain) { filters.remove(id)?.let { gl.removeFilter(it) }; chain.remove(id) }
+      if (id == CAMOFF) {
+        // 關閉相機：一張全黑的圖蓋住鏡頭畫面，圖層照樣在上面
+        val f = ImageObjectFilterRender().apply {
+          setImage(Bitmap.createBitmap(16, 9, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.BLACK) })
+          setScale(100f, 100f); setPosition(0f, 0f)
+        }
+        gl.addFilter(colorFilters.size + pos, f)
+        filters[id] = f; chain.add(pos, id); pos++
+        continue
+      }
       val l = layer(id) ?: continue
       val f = runCatching { createLayerFilter(l) }.getOrNull() ?: continue
       place(f, l)
@@ -766,6 +1024,7 @@ class StreamController(private val app: Context) {
       chain.add(pos, id)
       pos++
     }
+    ensureWidgetTicker()
   }
 
   /** 換掉一個圖層的內容（例如改姓名標文字）：同一個位置一次換好，不會閃 */
@@ -799,6 +1058,7 @@ class StreamController(private val app: Context) {
   // ---------- 圖層 ----------
 
   private val filters = HashMap<String, BaseObjectFilterRender>()
+  private val CAMOFF = "__camera_off__"
   /** GIF 解碼很花時間，同一個圖層重複使用同一個濾鏡 */
   private val gifFilters = HashMap<String, ReusableGifFilter>()
   private val bitmaps = HashMap<String, Bitmap>()
@@ -815,13 +1075,16 @@ class StreamController(private val app: Context) {
   /** 輸出畫面上圖層的大小（像素）；姓名標要先畫出來才知道 */
   fun layerSize(l: Layer): Pair<Int, Int> = when (l.kind) {
     LayerKind.TEXT -> textSizes[l.id] ?: textBitmap(l)?.let { it.width to it.height } ?: (1 to 1)
+    LayerKind.WIDGET -> widgetSizes[l.id] ?: widgetBitmap(l, fresh = false)?.let { (it.width / textScale()).toInt() to (it.height / textScale()).toInt() } ?: (1 to 1)
     else -> l.srcW to l.srcH
   }
 
   /** 目前輸出方向下的位置（沒調整過就是自動擺放） */
   fun placementOf(l: Layer): Placement {
     val (w, h) = layerSize(l)
-    return l.placement(quality.portrait) ?: Fit.auto(l.kind, w, h, quality.outWidth, quality.outHeight)
+    return l.placement(quality.portrait)
+      ?: l.widget?.let { Fit.anchored(it.type.anchor, w, h, quality.outWidth, quality.outHeight) }
+      ?: Fit.auto(l.kind, w, h, quality.outWidth, quality.outHeight)
   }
 
   private fun textScale() = quality.resolution.long / 1920f
@@ -855,6 +1118,7 @@ class StreamController(private val app: Context) {
   private fun createLayerFilter(l: Layer): BaseObjectFilterRender? {
     return when {
       l.kind == LayerKind.TEXT -> ImageObjectFilterRender().also { f -> textBitmap(l)?.let { f.setImage(it) } ?: return null }
+      l.kind == LayerKind.WIDGET -> ImageObjectFilterRender().also { f -> widgetBitmap(l, fresh = true)?.let { f.setImage(it) } ?: return null }
       l.kind == LayerKind.VIDEO -> SurfaceFilterRender { st ->
         players[l.id]?.let { p -> runCatching { p.setSurface(Surface(st)) } }
       }
@@ -889,6 +1153,7 @@ class StreamController(private val app: Context) {
 
   /** 新增圖層（放在最上面）並淡入 */
   fun addLayer(l: Layer) {
+    if (l.visible) onShownChanged(l, true)
     setLayers(layers + l)
     if (l.visible) fadeIn(l.id) else syncLayers()
     syncMedia()
@@ -901,8 +1166,9 @@ class StreamController(private val app: Context) {
     if (old.text != l.text) { textSizes.remove(l.id) }
     if (old.source != l.source || old.loop != l.loop) stopMedia(l.id)
     tracks[l.id]?.volume = l.volume
+    if (old.widget != l.widget) widgetSizes.remove(l.id)
     when {
-      old.text != l.text || old.source != l.source -> replaceLayerFilter(l.id)
+      old.text != l.text || old.source != l.source || old.widget != l.widget -> replaceLayerFilter(l.id)
       old.flipV != l.flipV -> filters[l.id]?.let { place(it, l) }
     }
     syncLayers()
@@ -917,6 +1183,7 @@ class StreamController(private val app: Context) {
   fun setLayerVisible(id: String, visible: Boolean) {
     val l = layer(id) ?: return
     if (l.visible == visible) return
+    onShownChanged(l, visible)
     setLayers(layers.map { if (it.id == id) it.copy(visible = visible) else it })
     if (visible) {
       if (l.kind.visual) fadeIn(id) else syncLayers()
@@ -1186,6 +1453,7 @@ class StreamController(private val app: Context) {
   fun thumbnail(l: Layer): Bitmap? = runCatching {
     when (l.kind) {
       LayerKind.TEXT -> l.text?.let { OverlayBitmaps.lowerThird(it, 0.4f) }
+      LayerKind.WIDGET -> l.widget?.let { Widgets.render(it, WidgetCtx(scale = 0.3f, portrait = quality.portrait, chat = chat.messages.toList())) }
       LayerKind.MUSIC -> null
       LayerKind.VIDEO -> MediaMetadataRetriever().run {
         setDataSource(app, Uri.parse(l.source))

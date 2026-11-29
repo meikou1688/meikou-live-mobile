@@ -89,6 +89,7 @@ fun EffectsSheet(
   onClose: () -> Unit,
   onEditLayer: (String) -> Unit,
   startStickers: Boolean = false,
+  startWidgets: Boolean = false,
 ) {
   // 美顏按鈕只看到「美顏、濾鏡」；圖層、文字按鈕只看到「圖層、文字」
   val group = if (tab == EffectsTab.BEAUTY || tab == EffectsTab.FILTER) listOf(EffectsTab.BEAUTY, EffectsTab.FILTER)
@@ -116,7 +117,7 @@ fun EffectsSheet(
       EffectsTab.BEAUTY -> BeautyTab(c)
       EffectsTab.FILTER -> FilterTab(c)
       EffectsTab.TEXT -> TextTab(c, c.editTextId, onEditing = { c.editTextId = it }, onEditLayer)
-      EffectsTab.LAYERS -> LayersTab(c, onEditLayer, onEditText = { c.editTextId = it; onTab(EffectsTab.TEXT) }, startStickers)
+      EffectsTab.LAYERS -> LayersTab(c, onEditLayer, onEditText = { c.editTextId = it; onTab(EffectsTab.TEXT) }, startStickers, startWidgets)
     }
   }
 }
@@ -308,8 +309,14 @@ private fun ColorRow(label: String, selected: Int?, default: Int, onPick: (Int?)
 // ---------------- 圖層 ----------------
 
 @Composable
-private fun LayersTab(c: StreamController, onEditLayer: (String) -> Unit, onEditText: (String?) -> Unit, startStickers: Boolean) {
+private fun LayersTab(
+  c: StreamController, onEditLayer: (String) -> Unit, onEditText: (String?) -> Unit, startStickers: Boolean, startWidgets: Boolean,
+) {
   var picking by remember(startStickers) { mutableStateOf(startStickers) }
+  var widgetPick by remember(startWidgets) { mutableStateOf(startWidgets) }
+  // 小工具編輯：要編的內容＋（修改時）圖層 ID
+  var widgetEdit by remember { mutableStateOf<Pair<com.meikou.live.WidgetSpec, String?>?>(c.editWidgetId?.let { id -> c.layer(id)?.widget?.let { it to id } }) }
+  androidx.compose.runtime.LaunchedEffect(Unit) { c.editWidgetId = null }
   var undo by remember { mutableStateOf<Pair<Layer, Int>?>(null) }
   var expanded by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(undo) { if (undo != null) { delay(5000); undo = null } }
@@ -328,6 +335,14 @@ private fun LayersTab(c: StreamController, onEditLayer: (String) -> Unit, onEdit
     StickerPicker(c, onBack = { picking = false })
     return
   }
+  widgetEdit?.let { (spec, id) ->
+    WidgetEditor(c, spec, id, onDone = { widgetEdit = null; widgetPick = false }, onBack = { widgetEdit = null })
+    return
+  }
+  if (widgetPick) {
+    WidgetPicker(c, onBack = { widgetPick = false }, onPick = { widgetEdit = com.meikou.live.WidgetSpec(it) to null })
+    return
+  }
 
   // 新增
   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -341,6 +356,9 @@ private fun LayersTab(c: StreamController, onEditLayer: (String) -> Unit, onEdit
     AddTile(R.drawable.ic_video, "影片", Modifier.weight(1f)) { videoPicker.launch(arrayOf("video/*")) }
     AddTile(R.drawable.ic_music, "音樂", Modifier.weight(1f)) { musicPicker.launch(arrayOf("audio/*")) }
     AddTile(R.drawable.ic_layers, "Logo", Modifier.weight(1f)) { c.addLogo() }
+  }
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    AddTile(R.drawable.ic_widget, "小工具：標題、時鐘、倒數、社交、字幕、記分板、QR 碼…", Modifier.weight(1f)) { widgetPick = true }
   }
 
   val list = c.layers.reversed() // 最上面的圖層排第一
@@ -372,6 +390,7 @@ private fun LayersTab(c: StreamController, onEditLayer: (String) -> Unit, onEdit
           canUp = i > 0, canDown = i < list.size - 1,
           onEditLayer = onEditLayer, onEditText = onEditText,
           onDelete = { val idx = c.removeLayer(l.id); if (idx >= 0) undo = l to idx },
+          onEditWidget = { id -> c.layer(id)?.widget?.let { widgetEdit = it to id } },
         )
       }
     }
@@ -446,6 +465,7 @@ private fun LayerRow(
   c: StreamController, l: Layer, expanded: Boolean, onClick: () -> Unit,
   canUp: Boolean, canDown: Boolean,
   onEditLayer: (String) -> Unit, onEditText: (String?) -> Unit, onDelete: () -> Unit,
+  onEditWidget: (String) -> Unit = {},
 ) {
   Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (expanded) C.Surface else Color.Transparent)) {
     Row(
@@ -473,9 +493,25 @@ private fun LayerRow(
             SmallAction(R.drawable.ic_move, "調整位置") { onEditLayer(l.id) }
           }
           if (l.kind == LayerKind.TEXT) SmallAction(R.drawable.ic_text, "編輯文字") { onEditText(l.id) }
+          if (l.kind == LayerKind.WIDGET) SmallAction(R.drawable.ic_text, "編輯內容") { onEditWidget(l.id) }
           SmallAction(R.drawable.ic_arrow_up, "上移", enabled = canUp) { c.moveLayer(l.id, up = true) }
           SmallAction(R.drawable.ic_arrow_down, "下移", enabled = canDown) { c.moveLayer(l.id, up = false) }
           SmallAction(R.drawable.ic_trash, "刪除", tint = C.Red, onClick = onDelete)
+        }
+        if (l.widget?.type == com.meikou.live.WidgetType.SCOREBOARD) {
+          val w = l.widget
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(w.text, color = C.Muted, fontSize = 12.sp)
+            ScoreBtn("−") { c.score(l.id, -1, 0) }; ScoreBtn("+1") { c.score(l.id, 1, 0) }
+            Text("${w.scoreA} : ${w.scoreB}", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            ScoreBtn("+1") { c.score(l.id, 0, 1) }; ScoreBtn("−") { c.score(l.id, 0, -1) }
+            Text(w.sub, color = C.Muted, fontSize = 12.sp)
+          }
+          Text("歸零", color = C.Blue, fontSize = 13.sp, modifier = Modifier.clickable { c.score(l.id, 0, 0, reset = true) }.padding(4.dp))
+        }
+        if (!l.kind.media) {
+          Text("顯示後自動隱藏", color = C.Muted, fontSize = 12.sp)
+          ChipRow(listOf(0 to "不自動", 5 to "5 秒", 10 to "10 秒", 30 to "30 秒", 60 to "1 分"), l.autoHide) { c.setAutoHide(l.id, it) }
         }
         if (l.kind.media) {
           Row(verticalAlignment = Alignment.CenterVertically) {
@@ -506,6 +542,13 @@ private fun LayerRow(
       }
     }
   }
+}
+
+@Composable
+private fun ScoreBtn(label: String, onClick: () -> Unit) {
+  Text(label, color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(C.Surface2).clickable(onClick = onClick)
+      .padding(horizontal = 10.dp, vertical = 6.dp))
 }
 
 @Composable
