@@ -41,7 +41,9 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
+          if [ -n "$KEYSTORE_BASE64" ] && [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::warning::有 KEYSTORE_BASE64 但 KEYSTORE_PASSWORD 是空的：請到 Settings → Secrets 檢查名稱是不是一模一樣。這次先用測試金鑰建置、不發佈。"
+          elif [ -n "$KEYSTORE_BASE64" ]; then
             mkdir -p keystore
             # 貼上時可能多了換行或空白，先去掉
             echo "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > keystore/meikou-live-release.jks
