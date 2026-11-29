@@ -1,10 +1,16 @@
 name: Build APK
 
+# main 每次更新：建置＋測試，APK 放在 Actions（要登入 GitHub 才能下載）
+# 推 v* 版本標籤：用正式金鑰簽名，自動發佈到 Releases（任何人都能下載）
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -38,15 +44,67 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             mkdir -p keystore
-            echo "$KEYSTORE_BASE64" | base64 -d > keystore/meikou-live-release.jks
+            # 貼上時可能多了換行或空白，先去掉
+            echo "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > keystore/meikou-live-release.jks
             printf "storeFile=keystore/meikou-live-release.jks\nstorePassword=%s\nkeyAlias=meikou-live\nkeyPassword=%s\n" \
               "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > keystore/release.properties
           fi
 
+      - name: 測試
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
       - name: 編譯 APK
         run: ./gradlew --no-daemon :app:assembleRelease
 
+      - name: 確認簽名
+        id: sign
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          CERT=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | grep "certificate DN" | head -1)
+          echo "$CERT"
+          if echo "$CERT" | grep -q "CN=Meikou Live"; then echo "official=true" >> "$GITHUB_OUTPUT"; else echo "official=false" >> "$GITHUB_OUTPUT"; fi
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          mkdir -p dist && cp "$APK" "dist/MeikouLiveMobile-v$VERSION.apk"
+          (cd dist && sha256sum *.apk > SHA256.txt)
+
       - uses: actions/upload-artifact@v4
         with:
-          name: MeikouLive-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: MeikouLiveMobile-apk
+          path: dist/*
+
+      # 只有正式金鑰簽的才發佈，避免測試者裝到換了金鑰、之後無法更新的版本
+      - name: 沒有正式金鑰就停止發佈
+        if: startsWith(github.ref, 'refs/tags/v') && steps.sign.outputs.official != 'true'
+        run: |
+          echo "這個 APK 不是用正式金鑰簽的（Secrets 沒設好或密碼錯），不發佈。"
+          exit 1
+
+      - name: 版本號要和標籤一致
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if [ "v${{ steps.sign.outputs.version }}" != "${{ github.ref_name }}" ]; then
+            echo "標籤 ${{ github.ref_name }} 和 APP 版本 v${{ steps.sign.outputs.version }} 不一致"; exit 1
+          fi
+
+      - name: 發佈到 Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Meikou Live Mobile ${{ github.ref_name }}
+          files: |
+            dist/*.apk
+            dist/SHA256.txt
+          body: |
+            ## 下載安裝
+            1. 在 Android 手機下載下面的 **MeikouLiveMobile-${{ github.ref_name }}.apk**，點開安裝。
+            2. 第一次會要求允許「安裝不明來源的應用程式」；Google Play 安全防護可能跳出警告，因為不是從 Play 商店下載的，選「仍要安裝」即可。
+            3. 之後的新版本都可以直接覆蓋安裝，設定不會不見。
+
+            需要 Android 7.0 以上。免費、沒有廣告、沒有浮水印。
+
+            ## 這一版更新
+            請看 [README](https://github.com/meikou1688/meikou-live-mobile/blob/main/README.md) 與 [檢測紀錄](https://github.com/meikou1688/meikou-live-mobile/blob/main/docs/QA.md)。
+
+            ## 回報問題
+            到 [Issues](https://github.com/meikou1688/meikou-live-mobile/issues) 回報，附上手機型號、Android 版本、截圖或錄影。
