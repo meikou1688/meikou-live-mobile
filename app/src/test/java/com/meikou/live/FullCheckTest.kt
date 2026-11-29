@@ -114,3 +114,24 @@ class StereoGainTest {
     assertEquals(0f, VoiceFx.sample(b, 1), 0.0001f)
   }
 }
+
+class OrientationTest {
+  @Test fun cameraAngleMatchesLibraryMapping() {
+    // 和 RootEncoder 內部一致：ROTATION_0→0、90→270、180→180、270→90
+    assertEquals(0, OrientationMath.glCameraOrientation(0))
+    assertEquals(270, OrientationMath.glCameraOrientation(90))
+    assertEquals(180, OrientationMath.glCameraOrientation(180))
+    assertEquals(90, OrientationMath.glCameraOrientation(270))
+  }
+
+  @Test fun ignoresOtherAppsInOtherOrientation() {
+    // 橫式直播中打開直式相簿：螢幕變直的，不能動推流畫面
+    assertEquals(false, OrientationMath.shouldApply(0, outputPortrait = false))
+    assertEquals(false, OrientationMath.shouldApply(180, outputPortrait = false))
+    // 橫式倒過來拿：要跟著轉，畫面才不會顛倒
+    assertEquals(true, OrientationMath.shouldApply(90, outputPortrait = false))
+    assertEquals(true, OrientationMath.shouldApply(270, outputPortrait = false))
+    assertEquals(true, OrientationMath.shouldApply(0, outputPortrait = true))
+    assertEquals(false, OrientationMath.shouldApply(90, outputPortrait = true))
+  }
+}

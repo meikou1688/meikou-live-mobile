@@ -171,7 +171,8 @@ class StreamController(private val app: Context) {
     srtRoutes.map { RouteChecker(it) as ConnectChecker }.toTypedArray(),
     null,
   ).apply {
-    getGlInterface().autoHandleOrientation = true
+    // 不讓函式庫跟著感測器轉（見 OrientationMath）：方向由 syncGlOrientation 依螢幕旋轉處理
+    getGlInterface().autoHandleOrientation = false
   }
 
   /** 使用中的線路 → 目的地 key */
@@ -241,7 +242,23 @@ class StreamController(private val app: Context) {
     runCatching { stream.getGlInterface().setAspectRatioMode(if (controls.fill) AspectRatioMode.Fill else AspectRatioMode.Adjust) }
     bitrateAdapter = newAdapter()
     applyEffects()
+    syncGlOrientation()
     return ok
+  }
+
+  /** 依螢幕目前的旋轉調整鏡頭角度（橫式倒過來拿時畫面才不會上下顛倒）；方向不一致時不動 */
+  private fun syncGlOrientation() {
+    val d = displayManager.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return
+    val deg = when (d.rotation) { android.view.Surface.ROTATION_90 -> 90; android.view.Surface.ROTATION_180 -> 180; android.view.Surface.ROTATION_270 -> 270; else -> 0 }
+    if (!prepared || !OrientationMath.shouldApply(deg, quality.portrait)) return
+    runCatching { stream.getGlInterface().setCameraOrientation(OrientationMath.glCameraOrientation(deg)) }
+  }
+
+  private val displayManager by lazy { app.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager }
+  private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+    override fun onDisplayAdded(id: Int) {}
+    override fun onDisplayRemoved(id: Int) {}
+    override fun onDisplayChanged(id: Int) { if (id == android.view.Display.DEFAULT_DISPLAY) syncGlOrientation() }
   }
 
   private fun tryPrepare(q: Quality): Boolean = try {
@@ -257,6 +274,7 @@ class StreamController(private val app: Context) {
     surface = view
     if (!prepared) prepare()
     if (prepared && !stream.isOnPreview) stream.startPreview(view)
+    syncGlOrientation()
     refreshZoomSoon()
   }
 
@@ -271,6 +289,7 @@ class StreamController(private val app: Context) {
 
   fun release() {
     LiveService.stop(app)
+    runCatching { displayManager.unregisterDisplayListener(displayListener) }
     runCatching { app.unregisterReceiver(batteryRx) }
     runCatching { (app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(netCallback) }
     mics.stop()
@@ -650,6 +669,7 @@ class StreamController(private val app: Context) {
         android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
     }
     runCatching { (app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).registerDefaultNetworkCallback(netCallback) }
+    runCatching { displayManager.registerDisplayListener(displayListener, main) }
     mics.onChanged = { note -> applyMic(); note?.let { message = it } }
     mics.start()
   }
