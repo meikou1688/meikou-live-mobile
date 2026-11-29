@@ -138,6 +138,7 @@ object Fit {
     val p = when (anchor) {
       Anchor.TOP_CENTER -> Placement((1f - w) / 2f, my + if (portrait) 0.04f else 0.02f, w)
       Anchor.TOP_RIGHT -> Placement(1f - w - mx, my, w)
+      Anchor.TOP_LEFT -> Placement(mx, my, w)
       Anchor.BOTTOM_LEFT -> Placement(mx, 1f - hh - my, w)
       Anchor.BOTTOM_CENTER -> Placement((1f - w) / 2f, 1f - hh - my * 1.6f, w)
       Anchor.BOTTOM_RIGHT -> Placement(1f - w - mx, 1f - hh - my, w)

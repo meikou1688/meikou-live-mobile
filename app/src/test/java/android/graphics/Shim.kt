@@ -67,11 +67,12 @@ class Path {
 class Paint(flags: Int) {
   enum class Align { LEFT, CENTER, RIGHT }
   enum class Style { FILL, STROKE, FILL_AND_STROKE }
+  enum class Cap { BUTT, ROUND, SQUARE }
   class FontMetrics { @JvmField var top = 0f; @JvmField var ascent = 0f; @JvmField var descent = 0f; @JvmField var bottom = 0f; @JvmField var leading = 0f }
 
   var col = 0xFF000000.toInt(); var size = 12f; var tf: Typeface = Typeface.DEFAULT_BOLD
   var align = Align.LEFT; var spacing = 0f; var shaderV: Shader? = null; var sty = Style.FILL; var stroke = 0f
-  var shadowColor = 0; var shadowDy = 0f; var shadowR = 0f
+  var shadowColor = 0; var shadowDy = 0f; var shadowR = 0f; var cap = Cap.BUTT
 
   fun setColor(c: Int) { col = c }
   fun setAlpha(a: Int) { col = (col and 0x00FFFFFF) or ((a.coerceIn(0, 255)) shl 24) }
@@ -84,6 +85,7 @@ class Paint(flags: Int) {
   fun setShader(s: Shader?): Shader? { shaderV = s; return s }
   fun setStyle(s: Style) { sty = s }
   fun setStrokeWidth(w: Float) { stroke = w }
+  fun setStrokeCap(c: Cap) { cap = c }
   fun setShadowLayer(r: Float, dx: Float, dy: Float, c: Int) { shadowR = r; shadowDy = dy; shadowColor = c }
 
   // ----- 文字：主字型沒有的字（emoji、符號）改用系統字型，和手機一樣會退回其他字型 -----
@@ -137,7 +139,8 @@ class Canvas(private val bitmap: Bitmap) {
     if (p == null) { g.paint = java.awt.Color.BLACK; return }
     val s = p.shaderV
     g.paint = if (s is LinearGradient) GradientPaint(s.x0, s.y0, java.awt.Color(s.c0, true), s.x1, s.y1, java.awt.Color(s.c1, true)) else java.awt.Color(p.col, true)
-    g.stroke = BasicStroke(if (p.stroke <= 0f) 1f else p.stroke, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER)
+    g.stroke = BasicStroke(if (p.stroke <= 0f) 1f else p.stroke,
+      when (p.cap) { Paint.Cap.ROUND -> BasicStroke.CAP_ROUND; Paint.Cap.SQUARE -> BasicStroke.CAP_SQUARE; else -> BasicStroke.CAP_BUTT }, BasicStroke.JOIN_MITER)
   }
   private fun shape(sh: java.awt.Shape, p: Paint) { apply(p); if (p.sty == Paint.Style.STROKE) g.draw(sh) else g.fill(sh) }
 
@@ -152,6 +155,10 @@ class Canvas(private val bitmap: Bitmap) {
   fun drawCircle(cx: Float, cy: Float, r: Float, p: Paint) = shape(java.awt.geom.Ellipse2D.Float(cx - r, cy - r, r * 2, r * 2), p)
   fun drawLine(x0: Float, y0: Float, x1: Float, y1: Float, p: Paint) { apply(p); g.draw(java.awt.geom.Line2D.Float(x0, y0, x1, y1)) }
   fun drawPath(path: Path, p: Paint) = shape(path.p, p)
+  // Android：0 度在 3 點鐘方向、順時針；Java2D：逆時針，所以角度取負
+  fun drawArc(oval: RectF, start: Float, sweep: Float, useCenter: Boolean, p: Paint) =
+    shape(java.awt.geom.Arc2D.Float(oval.left, oval.top, oval.width(), oval.height(), -start, -sweep,
+      if (useCenter) java.awt.geom.Arc2D.PIE else java.awt.geom.Arc2D.OPEN), p)
   fun drawBitmap(b: Bitmap, x: Float, y: Float, p: Paint?) { g.drawImage(b.image, x.toInt(), y.toInt(), null) }
   fun save(): Int { stack += g.transform to g.clip; return stack.size }
   fun restore() { val (t, c) = stack.removeAt(stack.size - 1); g.transform = t; g.clip = c }

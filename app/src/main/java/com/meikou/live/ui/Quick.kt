@@ -390,7 +390,12 @@ private fun StripChip(
       if (l.kind.visual) MenuItem("調整位置、大小") { menu = false; onEditLayer(l.id) }
       if (l.kind == LayerKind.TEXT) MenuItem("編輯文字") { menu = false; c.editTextId = l.id; onOpenLayers(EffectsTab.TEXT, false) }
       if (l.kind == LayerKind.WIDGET) MenuItem("編輯內容") { menu = false; c.editWidgetId = l.id; onOpenLayers(EffectsTab.LAYERS, false) }
-      if (l.widget?.type == com.meikou.live.WidgetType.SCOREBOARD) {
+      if (l.widget != null && com.meikou.live.Widgets.isCounter(l.widget.type)) {
+        MenuItem("+1（目前 ${l.widget.scoreA}）") { c.score(l.id, 1, 0) }
+        MenuItem("+10") { c.score(l.id, 10, 0) }
+        MenuItem("歸零") { menu = false; c.score(l.id, 0, 0, reset = true) }
+      }
+      if (l.widget != null && com.meikou.live.Widgets.isScore(l.widget.type)) {
         MenuItem("${l.widget.text} +1") { c.score(l.id, 1, 0) }
         MenuItem("${l.widget.sub} +1") { c.score(l.id, 0, 1) }
         MenuItem("比分歸零") { menu = false; c.score(l.id, 0, 0, reset = true) }

@@ -5,12 +5,15 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import java.util.Calendar
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -39,7 +42,7 @@ enum class WidgetCat(val label: String) {
 }
 
 /** 預設擺放位置 */
-enum class Anchor { CENTER, TOP_CENTER, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT, BOTTOM_FULL, LEFT_MIDDLE, FULL }
+enum class Anchor { CENTER, TOP_CENTER, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT, BOTTOM_FULL, LEFT_MIDDLE, FULL, TOP_LEFT }
 
 /**
  * 小工具種類。tickMs > 0 的會一直更新畫面（跑馬燈、時鐘、倒數、聊天室）。
@@ -55,6 +58,7 @@ enum class WidgetType(
   TITLE_TWO_LINE(WidgetCat.TITLE, "兩行標題", Anchor.TOP_CENTER, 0, "第一行", "第二行", "兩行", "簡潔標題"),
   TITLE_BOXED(WidgetCat.TITLE, "優雅標題", Anchor.TOP_CENTER, 0, "標題", null, "優雅標題", "", hasColor = true),
   TITLE_BIG(WidgetCat.TITLE, "大標題", Anchor.CENTER, 0, "大標題", "下方小字（例如集數）", "大標題", "EPISODE #3"),
+  NEWS_TICKER(WidgetCat.TITLE, "新聞快訊", Anchor.BOTTOM_FULL, 33, "快訊內容", "左邊標籤", "這裡是最新消息，歡迎留言告訴我們你的想法", "快訊", hasColor = true),
 
   SCREEN_SOON(WidgetCat.SCREEN, "即將開始", Anchor.FULL, 500, "主文字", "副文字", "直播即將開始", "STARTING SOON", hasColor = true, hasSeconds = true),
   SCREEN_BRB(WidgetCat.SCREEN, "稍後回來", Anchor.FULL, 500, "主文字", "副文字", "馬上回來", "BE RIGHT BACK", hasColor = true, hasSeconds = true),
@@ -66,6 +70,10 @@ enum class WidgetType(
   COUNTDOWN_BIG(WidgetCat.CLOCK, "大倒數", Anchor.CENTER, 200, null, null, "", "", hasColor = true, hasSeconds = true),
   COUNTDOWN_CARD(WidgetCat.CLOCK, "倒數計時卡", Anchor.TOP_RIGHT, 200, "標題", null, "TIMER", "", hasSeconds = true),
   STOPWATCH(WidgetCat.CLOCK, "碼錶", Anchor.TOP_RIGHT, 100, null, null, "", ""),
+  CLOCK_DATE(WidgetCat.CLOCK, "日期時鐘", Anchor.TOP_RIGHT, 1000, null, null, "", "", hasColor = true),
+  CLOCK_ANALOG(WidgetCat.CLOCK, "指針時鐘", Anchor.TOP_RIGHT, 1000, null, null, "", "", hasColor = true),
+  LIVE_TIMER(WidgetCat.CLOCK, "開播計時", Anchor.TOP_LEFT, 1000, null, null, "", ""),
+  COUNTDOWN_RING(WidgetCat.CLOCK, "圓環倒數", Anchor.CENTER, 200, null, null, "", "", hasColor = true, hasSeconds = true),
 
   SOCIAL_YOUTUBE(WidgetCat.SOCIAL, "YouTube", Anchor.BOTTOM_LEFT, 0, "頻道／帳號", null, "@meikou", ""),
   SOCIAL_FACEBOOK(WidgetCat.SOCIAL, "Facebook", Anchor.BOTTOM_LEFT, 0, "粉專／帳號", null, "Meikou Live", ""),
@@ -88,6 +96,10 @@ enum class WidgetType(
 
   QR(WidgetCat.TOOL, "QR 碼", Anchor.BOTTOM_RIGHT, 0, "網址或文字", "下方說明", "https://", "掃我加入"),
   SCOREBOARD(WidgetCat.TOOL, "記分板", Anchor.TOP_CENTER, 0, "左邊隊名", "右邊隊名", "主隊", "客隊"),
+  SCOREBOARD_MINI(WidgetCat.TOOL, "比分條", Anchor.TOP_LEFT, 0, "左邊隊名", "右邊隊名", "主隊", "客隊"),
+  SCOREBOARD_VERSUS(WidgetCat.TOOL, "對戰卡", Anchor.TOP_CENTER, 0, "左邊隊名", "右邊隊名", "紅隊", "藍隊"),
+  PROGRESS_GOAL(WidgetCat.TOOL, "目標進度", Anchor.TOP_LEFT, 0, "目標名稱", "目標數字", "訂閱目標", "100", hasColor = true),
+  NOW_PLAYING(WidgetCat.TOOL, "正在播放", Anchor.BOTTOM_LEFT, 120, "歌名", "演出者", "歌曲名稱", "演出者", hasColor = true),
   CHAT(WidgetCat.TOOL, "聊天室", Anchor.LEFT_MIDDLE, 40, null, null, "", ""),
 }
 
@@ -135,7 +147,7 @@ object Widgets {
 
   fun isDone(spec: WidgetSpec, elapsedMs: Long) =
     spec.seconds > 0 && elapsedMs >= spec.seconds * 1000L &&
-      (spec.type == WidgetType.COUNTDOWN_BIG || spec.type == WidgetType.COUNTDOWN_CARD || spec.type.cat == WidgetCat.SCREEN)
+      (spec.type == WidgetType.COUNTDOWN_BIG || spec.type == WidgetType.COUNTDOWN_CARD || spec.type == WidgetType.COUNTDOWN_RING || spec.type.cat == WidgetCat.SCREEN)
 
   private fun p(size: Float, color: Int, tf: Typeface = Fonts.bold) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     textSize = size; this.color = color; typeface = tf
@@ -169,8 +181,14 @@ object Widgets {
     p.textAlign = align
   }
 
+  /** 有兩隊比分可以加減的小工具 */
+  fun isScore(t: WidgetType) = t == WidgetType.SCOREBOARD || t == WidgetType.SCOREBOARD_MINI || t == WidgetType.SCOREBOARD_VERSUS
+  /** 只有一個數字可以加減（目標進度：scoreA＝目前數字，目標數字寫在第二個欄位） */
+  fun isCounter(t: WidgetType) = t == WidgetType.PROGRESS_GOAL
+  fun goalOf(spec: WidgetSpec): Int = spec.sub.filter { it.isDigit() }.take(9).toIntOrNull()?.coerceAtLeast(1) ?: 100
+
   /** 有文字的小工具才有打字機效果 */
-  fun typeable(t: WidgetType) = t.textLabel != null && t.tickMs == 0L && t != WidgetType.QR && t != WidgetType.SCOREBOARD
+  fun typeable(t: WidgetType) = t.textLabel != null && t.tickMs == 0L && t != WidgetType.QR && !isScore(t) && !isCounter(t)
 
   /** 打字機要多久打完（毫秒） */
   fun typeDuration(spec: WidgetSpec) = ((spec.text.length + spec.sub.length) * 55L).coerceIn(400L, 2500L)
@@ -382,7 +400,201 @@ object Widgets {
         b
       }
       WidgetType.CHAT -> chat(spec, ctx, reuse)
+      WidgetType.NEWS_TICKER -> newsTicker(spec, ctx, reuse)
+      WidgetType.CLOCK_DATE -> clockDate(spec, ctx, reuse)
+      WidgetType.CLOCK_ANALOG -> clockAnalog(spec, ctx, reuse)
+      WidgetType.LIVE_TIMER -> liveTimer(ctx, reuse)
+      WidgetType.COUNTDOWN_RING -> countdownRing(spec, ctx, reuse)
+      WidgetType.SCOREBOARD_MINI -> scoreMini(spec, s, reuse)
+      WidgetType.SCOREBOARD_VERSUS -> scoreVersus(spec, s, reuse)
+      WidgetType.PROGRESS_GOAL -> goal(spec, s, reuse)
+      WidgetType.NOW_PLAYING -> nowPlaying(spec, ctx, reuse)
     }
+  }
+
+  // ---------- v0.6.9 新增的小工具 ----------
+
+  private val WEEK = arrayOf("日", "一", "二", "三", "四", "五", "六")
+
+  private fun newsTicker(spec: WidgetSpec, ctx: WidgetCtx, reuse: Bitmap?): Bitmap {
+    val s = ctx.scale
+    val w = (if (ctx.portrait) 1080f else 1920f) * s; val h = 84f * s
+    val accent = spec.color ?: 0xFFE0263A.toInt()
+    val (b, c) = bmp(w, h, reuse)
+    c.drawRect(0f, 0f, w, h, p(1f, 0xF0101114.toInt()))
+    val lp = p(40f * s, OverlayBitmaps.textOn(accent)); val label = fitText(lp, spec.sub.ifBlank { "快訊" }, 260f * s, 40f * s, 26f * s)
+    val lw = lp.measureText(label) + 56f * s
+    val tp = p(40f * s, Color.WHITE)
+    // 捲動的文字畫在標籤右邊，不蓋到標籤
+    c.save(); c.clipRect(lw, 0f, w, h)
+    val unit = tp.measureText(spec.text) + 160f * s
+    var x = w - (ctx.elapsedMs / 1000f * 150f * s) % unit
+    while (x > lw) x -= unit
+    val y = baseline(0f, h, tp)
+    while (x < w) { c.drawText(spec.text, x, y, tp); x += unit }
+    c.restore()
+    // 標籤：斜切的色塊
+    val path = Path().apply { moveTo(0f, 0f); lineTo(lw, 0f); lineTo(lw - 22f * s, h); lineTo(0f, h); close() }
+    c.drawPath(path, p(1f, accent))
+    c.drawText(label, 22f * s, baseline(0f, h, lp), lp)
+    return b
+  }
+
+  private fun clockDate(spec: WidgetSpec, ctx: WidgetCtx, reuse: Bitmap?): Bitmap {
+    val s = ctx.scale; val cal = ctx.now
+    val accent = spec.color ?: MINT
+    val dp = p(28f * s, 0xFFC9CDD4.toInt())
+    val tp = p(76f * s, Color.WHITE); val sp = p(40f * s, 0xFFC9CDD4.toInt())
+    val date = "%d/%02d/%02d 週%s".format(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH), WEEK[cal.get(Calendar.DAY_OF_WEEK) - 1])
+    val hm = "%02d:%02d".format(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+    val sec = ":%02d".format(cal.get(Calendar.SECOND))
+    val w = max(tabW("88:88", tp) + tabW(":88", sp), dp.measureText("8888/88/88 週日")) + 64f * s; val h = 160f * s
+    val (b, c) = bmp(w, h, reuse)
+    c.drawRoundRect(RectF(0f, 0f, w, h), 16f * s, 16f * s, p(1f, 0xE6101114.toInt()))
+    c.drawRect(0f, 22f * s, 8f * s, h - 22f * s, p(1f, accent))
+    c.drawText(date, 32f * s, 50f * s, dp)
+    drawTab(c, hm, 32f * s, 132f * s, tp)
+    drawTab(c, sec, 32f * s + tabW(hm, tp) + 4f * s, 132f * s, sp)
+    return b
+  }
+
+  private fun clockAnalog(spec: WidgetSpec, ctx: WidgetCtx, reuse: Bitmap?): Bitmap {
+    val s = ctx.scale; val cal = ctx.now
+    val d = 240f * s; val r = d / 2; val cx = r; val cy = r
+    val accent = spec.color ?: 0xFFE0263A.toInt()
+    val (b, c) = bmp(d, d, reuse)
+    c.drawCircle(cx, cy, r - 2f * s, p(1f, 0xF2FFFFFF.toInt()))
+    c.drawCircle(cx, cy, r - 2f * s, p(1f, INK).apply { style = Paint.Style.STROKE; strokeWidth = 6f * s })
+    for (i in 0 until 60) {
+      val a = Math.toRadians(i * 6.0); val big = i % 5 == 0
+      val r1 = r - 14f * s; val r0 = r1 - (if (big) 22f else 8f) * s
+      val tick = p(1f, if (big) INK else 0xFF9AA0A6.toInt()).apply { strokeWidth = (if (big) 6f else 2f) * s; strokeCap = Paint.Cap.ROUND }
+      c.drawLine(cx + r0 * sin(a).toFloat(), cy - r0 * cos(a).toFloat(), cx + r1 * sin(a).toFloat(), cy - r1 * cos(a).toFloat(), tick)
+    }
+    val sec = cal.get(Calendar.SECOND); val min = cal.get(Calendar.MINUTE) + sec / 60f; val hr = cal.get(Calendar.HOUR) + min / 60f
+    fun hand(deg: Float, len: Float, width: Float, color: Int) {
+      val a = Math.toRadians(deg.toDouble())
+      val hp = p(1f, color).apply { strokeWidth = width * s; strokeCap = Paint.Cap.ROUND }
+      c.drawLine(cx - 14f * s * sin(a).toFloat(), cy + 14f * s * cos(a).toFloat(), cx + len * sin(a).toFloat(), cy - len * cos(a).toFloat(), hp)
+    }
+    hand(hr * 30f, r * 0.5f, 10f, INK)
+    hand(min * 6f, r * 0.72f, 7f, INK)
+    hand(sec * 6f, r * 0.8f, 3f, accent)
+    c.drawCircle(cx, cy, 9f * s, p(1f, accent))
+    return b
+  }
+
+  private fun liveTimer(ctx: WidgetCtx, reuse: Bitmap?): Bitmap {
+    val s = ctx.scale; val ms = ctx.elapsedMs
+    val lp = p(38f * s, Color.WHITE); val tp = p(44f * s, Color.WHITE)
+    val t = "%02d:%02d:%02d".format(ms / 3600000, ms / 60000 % 60, ms / 1000 % 60)
+    val lw = lp.measureText("LIVE") + 76f * s
+    val w = lw + tabW("88:88:88", tp) + 44f * s; val h = 76f * s
+    val (b, c) = bmp(w, h, reuse)
+    c.drawRoundRect(RectF(0f, 0f, w, h), 12f * s, 12f * s, p(1f, 0xE6101114.toInt()))
+    c.drawRoundRect(RectF(0f, 0f, lw, h), 12f * s, 12f * s, p(1f, 0xFFE0263A.toInt()))
+    c.drawRect(lw - 12f * s, 0f, lw, h, p(1f, 0xFFE0263A.toInt()))
+    // 圓點每秒閃一下
+    if ((ms / 500) % 2 == 0L) c.drawCircle(28f * s, h / 2, 9f * s, p(1f, Color.WHITE))
+    c.drawText("LIVE", 46f * s, baseline(0f, h, lp), lp)
+    drawTab(c, t, lw + 22f * s, baseline(0f, h, tp), tp)
+    return b
+  }
+
+  private fun countdownRing(spec: WidgetSpec, ctx: WidgetCtx, reuse: Bitmap?): Bitmap {
+    val s = ctx.scale
+    val total = max(1, spec.seconds); val left = max(0L, total * 1000L - ctx.elapsedMs)
+    val rem = ((left + 999) / 1000).toInt()
+    val accent = spec.color ?: MINT
+    val d = 300f * s; val sw = 22f * s
+    val (b, c) = bmp(d, d, reuse)
+    val oval = RectF(sw, sw, d - sw, d - sw)
+    c.drawCircle(d / 2, d / 2, d / 2 - 2f * s, p(1f, 0xCC101114.toInt()))
+    c.drawArc(oval, 0f, 360f, false, p(1f, 0x33FFFFFF).apply { style = Paint.Style.STROKE; strokeWidth = sw })
+    c.drawArc(oval, -90f, 360f * left / (total * 1000f), false, p(1f, accent).apply { style = Paint.Style.STROKE; strokeWidth = sw; strokeCap = Paint.Cap.ROUND })
+    val txt = if (rem >= 60) "%d:%02d".format(rem / 60, rem % 60) else "$rem"
+    val tp = p((if (txt.length > 4) 64f else 84f) * s, Color.WHITE); tp.textAlign = Paint.Align.CENTER
+    drawTab(c, txt, d / 2, baseline(0f, d, tp), tp)
+    return b
+  }
+
+  private fun scoreMini(spec: WidgetSpec, s: Float, reuse: Bitmap?): Bitmap {
+    val np = p(34f * s, Color.WHITE); val sp = p(46f * s, Color.WHITE); sp.textAlign = Paint.Align.CENTER
+    val home = fitText(np, spec.text, 200f * s, 34f * s, 24f * s); val away = fitText(np, spec.sub, 200f * s, 34f * s, 24f * s)
+    val nw = max(np.measureText(home), np.measureText(away)) + 40f * s
+    val cell = tabW("888", sp) + 28f * s
+    val w = nw * 2 + cell * 2; val h = 72f * s
+    val (b, c) = bmp(w, h, reuse)
+    c.drawRoundRect(RectF(0f, 0f, w, h), 10f * s, 10f * s, p(1f, 0xE6101114.toInt()))
+    c.drawRect(nw, 0f, nw + cell, h, p(1f, 0xFFE0263A.toInt()))
+    c.drawRect(nw + cell, 0f, nw + cell * 2, h, p(1f, 0xFF2F6FEB.toInt()))
+    np.textAlign = Paint.Align.CENTER
+    c.drawText(home, nw / 2, baseline(0f, h, np), np); c.drawText(away, w - nw / 2, baseline(0f, h, np), np)
+    drawTab(c, "${spec.scoreA}", nw + cell / 2, baseline(0f, h, sp), sp)
+    drawTab(c, "${spec.scoreB}", nw + cell * 1.5f, baseline(0f, h, sp), sp)
+    return b
+  }
+
+  private fun scoreVersus(spec: WidgetSpec, s: Float, reuse: Bitmap?): Bitmap {
+    val w = 760f * s; val h = 190f * s; val mid = w / 2
+    val (b, c) = bmp(w, h, reuse)
+    val red = 0xFFE0263A.toInt(); val blue = 0xFF2F6FEB.toInt()
+    c.drawPath(Path().apply { moveTo(0f, 0f); lineTo(mid + 30f * s, 0f); lineTo(mid - 30f * s, h); lineTo(0f, h); close() }, p(1f, red))
+    c.drawPath(Path().apply { moveTo(mid + 30f * s, 0f); lineTo(w, 0f); lineTo(w, h); lineTo(mid - 30f * s, h); close() }, p(1f, blue))
+    val np = p(36f * s, Color.WHITE); np.textAlign = Paint.Align.CENTER
+    val sp = p(88f * s, Color.WHITE).shadow(s); sp.textAlign = Paint.Align.CENTER
+    val home = fitText(np, spec.text, 260f * s, 36f * s, 24f * s); val hs = np.textSize
+    val away = fitText(np, spec.sub, 260f * s, 36f * s, 24f * s); np.textSize = minOf(hs, np.textSize)
+    c.drawText(home, w * 0.25f, 50f * s, np); c.drawText(away, w * 0.75f, 50f * s, np)
+    drawTab(c, "${spec.scoreA}", w * 0.25f, 158f * s, sp); drawTab(c, "${spec.scoreB}", w * 0.75f, 158f * s, sp)
+    c.drawCircle(mid, h / 2, 46f * s, p(1f, INK))
+    c.drawCircle(mid, h / 2, 46f * s, p(1f, Color.WHITE).apply { style = Paint.Style.STROKE; strokeWidth = 5f * s })
+    val vp = p(40f * s, Color.WHITE); vp.textAlign = Paint.Align.CENTER
+    c.drawText("VS", mid, baseline(0f, h, vp), vp)
+    return b
+  }
+
+  private fun goal(spec: WidgetSpec, s: Float, reuse: Bitmap?): Bitmap {
+    val target = goalOf(spec); val cur = spec.scoreA
+    val accent = spec.color ?: MINT
+    val w = 520f * s; val h = 132f * s
+    val (b, c) = bmp(w, h, reuse)
+    c.drawRoundRect(RectF(0f, 0f, w, h), 16f * s, 16f * s, p(1f, 0xE6101114.toInt()))
+    val lp = p(32f * s, Color.WHITE); val np = p(32f * s, accent); np.textAlign = Paint.Align.RIGHT
+    val num = "$cur / $target"
+    val label = fitText(lp, spec.text, w - 60f * s - tabW(num, np) - 20f * s, 32f * s, 22f * s)
+    c.drawText(label, 28f * s, 56f * s, lp)
+    drawTab(c, num, w - 28f * s, 56f * s, np)
+    val bar = RectF(28f * s, 82f * s, w - 28f * s, 106f * s)
+    c.drawRoundRect(bar, 12f * s, 12f * s, p(1f, 0x33FFFFFF))
+    val f = (cur.toFloat() / target).coerceIn(0f, 1f)
+    if (f > 0f) c.drawRoundRect(RectF(bar.left, bar.top, bar.left + max(bar.height(), bar.width() * f), bar.bottom), 12f * s, 12f * s, p(1f, accent))
+    return b
+  }
+
+  private fun nowPlaying(spec: WidgetSpec, ctx: WidgetCtx, reuse: Bitmap?): Bitmap {
+    val s = ctx.scale
+    val accent = spec.color ?: 0xFF8E2DE2.toInt()
+    val tp = p(38f * s, Color.WHITE); val ap = p(28f * s, 0xFFC9CDD4.toInt()); val kp = p(20f * s, accent); kp.letterSpacing = 0.2f
+    val title = fitText(tp, spec.text, 440f * s, 38f * s, 26f * s)
+    val artist = fitText(ap, spec.sub, 440f * s, 28f * s, 20f * s)
+    val box = 112f * s
+    val w = box + 48f * s + max(tp.measureText(title), max(ap.measureText(artist), kp.measureText("NOW PLAYING"))) + 32f * s; val h = 144f * s
+    val (b, c) = bmp(w, h, reuse)
+    c.drawRoundRect(RectF(0f, 0f, w, h), 18f * s, 18f * s, p(1f, 0xE6101114.toInt()))
+    c.drawRoundRect(RectF(16f * s, 16f * s, 16f * s + box, 16f * s + box), 14f * s, 14f * s, p(1f, accent))
+    // 跳動的等化器
+    val t = ctx.elapsedMs / 120
+    for (i in 0 until 4) {
+      val hh = (0.35f + 0.65f * abs(sin((t + i * 3) * 0.9)).toFloat()) * 64f * s
+      val x = 16f * s + 22f * s + i * 20f * s
+      c.drawRoundRect(RectF(x, 16f * s + box - 24f * s - hh, x + 12f * s, 16f * s + box - 24f * s), 4f * s, 4f * s, p(1f, OverlayBitmaps.textOn(accent)))
+    }
+    val x0 = box + 40f * s
+    c.drawText("NOW PLAYING", x0, 44f * s, kp)
+    c.drawText(title, x0, 88f * s, tp)
+    c.drawText(artist, x0, 124f * s, ap)
+    return b
   }
 
   private fun remaining(spec: WidgetSpec, ctx: WidgetCtx): Int =

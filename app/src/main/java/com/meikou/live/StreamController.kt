@@ -578,6 +578,10 @@ class StreamController(private val app: Context) {
     }
   }
 
+  /** 最近一支存到相簿的影片（相簿按鈕直接打開它） */
+  var lastVideoUri: Uri? = null
+    private set
+
   /** 把錄好的檔案搬到相簿的 Movies/Meikou Live Mobile */
   private fun exportToGallery(file: File) {
     thread(name = "export") {
@@ -595,6 +599,7 @@ class StreamController(private val app: Context) {
           resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
           values.clear(); values.put(MediaStore.Video.Media.IS_PENDING, 0)
           resolver.update(uri, values, null, null)
+          main.post { lastVideoUri = uri }
         } else {
           @Suppress("DEPRECATION")
           val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Meikou Live Mobile")

@@ -503,7 +503,16 @@ private fun LayerRow(
           SmallAction(R.drawable.ic_arrow_down, "下移", enabled = canDown) { c.moveLayer(l.id, up = false) }
           SmallAction(R.drawable.ic_trash, "刪除", tint = C.Red, onClick = onDelete)
         }
-        if (l.widget?.type == com.meikou.live.WidgetType.SCOREBOARD) {
+        if (l.widget != null && com.meikou.live.Widgets.isCounter(l.widget.type)) {
+          val w = l.widget
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            ScoreBtn("−1") { c.score(l.id, -1, 0) }
+            Text("${w.scoreA} / ${com.meikou.live.Widgets.goalOf(w)}", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            ScoreBtn("+1") { c.score(l.id, 1, 0) }; ScoreBtn("+10") { c.score(l.id, 10, 0) }
+          }
+          Text("歸零", color = C.Blue, fontSize = 13.sp, modifier = Modifier.clickable { c.score(l.id, 0, 0, reset = true) }.padding(4.dp))
+        }
+        if (l.widget != null && com.meikou.live.Widgets.isScore(l.widget.type)) {
           val w = l.widget
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(w.text, color = C.Muted, fontSize = 12.sp)

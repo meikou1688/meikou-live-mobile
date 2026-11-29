@@ -157,7 +157,7 @@ fun StudioOverlay(
           GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera)
         }
         StatsBar(c, Modifier.align(Alignment.TopCenter).padding(top = 62.dp))
-        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopCenter).padding(top = if (c.controls.showStats) 104.dp else 64.dp))
+        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = if (c.controls.showStats) 100.dp else 64.dp))
 
         // 右側工具（可收起）
         Column(
@@ -203,7 +203,7 @@ fun StudioOverlay(
           Handle(vertical = false) { collapsed = true }
           Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Image(painterResource(R.drawable.logo_wordmark), "Meikou Live Studio", Modifier.height(20.dp), contentScale = ContentScale.FillHeight)
-            StatusLine(info)
+            if (!c.isRecording) StatusLine(info)
           }
           Row(horizontalArrangement = Arrangement.spacedBy(30.dp)) {
             Mode.entries.forEach { m -> ModeTab(m, m == mode, enabled = !modeLocked) { onMode(m) } }
@@ -233,7 +233,7 @@ fun StudioOverlay(
             modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 12.dp)) { c.toolsOpen = true }
         }
         // 上方置中（以整個畫面為準）：圖層鍵＋平台／畫質＋翻轉；打開圖層快捷列時蓋過平台那一顆
-        val endGap = if (collapsed) 40.dp else 120.dp
+        val endGap = if (collapsed) 40.dp else 92.dp
         Row(
           Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 6.dp, start = 120.dp, end = 120.dp),
           verticalAlignment = Alignment.Top,
@@ -246,16 +246,16 @@ fun StudioOverlay(
           }
         }
         StatsBar(c, Modifier.align(Alignment.TopCenter).padding(top = if (c.stripOpen) 76.dp else 52.dp))
-        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopCenter)
-          .padding(top = (if (c.stripOpen) 76.dp else 52.dp) + if (c.controls.showStats) 44.dp else 0.dp))
+        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopStart).padding(start = 62.dp, top = 14.dp))
         // 最下面一排：狀態（太長會變成「…」，不會擠到變焦）和變焦
         Row(
           Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.dp, bottom = 12.dp, end = endGap + 8.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          StatusLine(info, Modifier.weight(1f, fill = false).padding(end = 10.dp)
+          if (!c.isRecording) StatusLine(info, Modifier.weight(1f, fill = false).padding(end = 10.dp)
             .clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(horizontal = 12.dp, vertical = 7.dp))
+          else Spacer(Modifier.width(1.dp))
           ZoomChips(c)
         }
       }
@@ -274,18 +274,18 @@ fun StudioOverlay(
         ) {
           Handle(vertical = true) { collapsed = true }
           Column(
-            Modifier.width(100.dp).fillMaxHeight().padding(top = 12.dp, bottom = 12.dp, end = 8.dp),
+            Modifier.width(68.dp).fillMaxHeight().padding(top = 10.dp, bottom = 10.dp, end = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
           ) {
-            Image(painterResource(R.drawable.logo_round), "Meikou Live Studio", Modifier.size(34.dp))
+            Image(painterResource(R.drawable.logo_round), "Meikou Live Studio", Modifier.size(26.dp))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
               Mode.entries.forEach { m -> ModeTab(m, m == mode, enabled = !modeLocked, vertical = true) { onMode(m) } }
             }
-            BigButton(mode, c.isRecording, onBig, size = 72)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              SquareButton(R.drawable.ic_folder, "相簿", onGallery, size = 42)
-              SquareButton(R.drawable.ic_layers, "疊加圖層", { onEffects(EffectsTab.LAYERS) }, size = 42)
+            BigButton(mode, c.isRecording, onBig, size = 56)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+              SquareButton(R.drawable.ic_layers, "疊加圖層", { onEffects(EffectsTab.LAYERS) }, size = 36)
+              SquareButton(R.drawable.ic_folder, "相簿", onGallery, size = 36)
             }
           }
         }
@@ -362,7 +362,7 @@ private fun Handle(vertical: Boolean, onClick: () -> Unit) {
   Box(
     Modifier.clickable(role = Role.Button, onClick = onClick)
       .semantics { contentDescription = "收起控制列" }
-      .padding(if (vertical) PaddingValues(horizontal = 7.dp, vertical = 24.dp) else PaddingValues(horizontal = 28.dp, vertical = 7.dp)),
+      .padding(if (vertical) PaddingValues(horizontal = 5.dp, vertical = 24.dp) else PaddingValues(horizontal = 28.dp, vertical = 7.dp)),
     contentAlignment = Alignment.Center,
   ) {
     Box(
@@ -506,15 +506,15 @@ private fun StatusLine(info: ModeInfo, modifier: Modifier = Modifier) {
 private fun ModeTab(m: Mode, selected: Boolean, enabled: Boolean, vertical: Boolean = false, onClick: () -> Unit) {
   val accent = if (m == Mode.CAM) C.Blue else C.Red
   Box(
-    Modifier.height(if (vertical) 36.dp else 38.dp)
+    Modifier.height(if (vertical) 30.dp else 38.dp)
       .clickable(enabled = enabled || selected, role = Role.Tab, onClick = onClick)
       .padding(horizontal = 4.dp),
     contentAlignment = Alignment.Center,
   ) {
     if (vertical) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(if (selected) accent else Color.Transparent))
-        Text(m.label, color = if (selected) C.Text else C.Dim, fontSize = 14.sp,
+        Box(Modifier.size(5.dp).clip(CircleShape).background(if (selected) accent else Color.Transparent))
+        Text(m.label, color = if (selected) C.Text else C.Dim, fontSize = 12.sp, maxLines = 1, softWrap = false,
           fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
       }
     } else {
@@ -540,7 +540,7 @@ private fun BigButton(mode: Mode, recording: Boolean, onClick: () -> Unit, size:
     val inner = (size - 16).dp
     when (mode) {
       Mode.LIVE -> Box(Modifier.size(inner).clip(CircleShape).background(C.Red), contentAlignment = Alignment.Center) {
-        Text("LIVE", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("LIVE", color = Color.White, fontSize = if (size < 64) 12.sp else 14.sp, fontWeight = FontWeight.Bold)
       }
       Mode.REC -> if (recording) {
         Box(Modifier.size((size * 0.38f).dp).clip(RoundedCornerShape(6.dp)).background(C.Red))
@@ -548,7 +548,7 @@ private fun BigButton(mode: Mode, recording: Boolean, onClick: () -> Unit, size:
         Box(Modifier.size((size - 20).dp).clip(CircleShape).background(C.Red))
       }
       Mode.CAM -> Box(Modifier.size(inner).clip(CircleShape).background(C.Blue), contentAlignment = Alignment.Center) {
-        Icon(painterResource(R.drawable.ic_broadcast), null, tint = Color.White, modifier = Modifier.size(28.dp))
+        Icon(painterResource(R.drawable.ic_broadcast), null, tint = Color.White, modifier = Modifier.size(if (size < 64) 22.dp else 28.dp))
       }
     }
   }
@@ -565,21 +565,18 @@ private fun SquareButton(icon: Int, desc: String, onClick: () -> Unit, size: Int
 
 @Composable
 private fun RecBadge(c: StreamController, modifier: Modifier) {
-  val seconds = c.recSeconds
-  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    RecPill(seconds, Modifier)
-    AudioMeter(c)
-  }
+  // 音量看上方狀態列；這裡只顯示錄影時間，縮小放左上角
+  RecPill(c.recSeconds, modifier)
 }
 
 @Composable
 private fun RecPill(seconds: Long, modifier: Modifier) {
   Row(
-    modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(horizontal = 12.dp),
+    modifier.height(22.dp).clip(RoundedCornerShape(11.dp)).background(C.Glass).padding(horizontal = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    horizontalArrangement = Arrangement.spacedBy(5.dp),
   ) {
-    Box(Modifier.size(8.dp).clip(CircleShape).background(C.Red))
-    Text("REC ${formatTime(seconds)}", color = C.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Box(Modifier.size(6.dp).clip(CircleShape).background(C.Red))
+    Text("REC ${formatTime(seconds)}", color = C.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
   }
 }

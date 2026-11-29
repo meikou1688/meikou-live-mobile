@@ -78,8 +78,8 @@ class RenderCheckTest {
           val b = Widgets.render(spec, ctx)
           val img = b.image
           ImageIO.write(img, "png", File(out, "w_$file.png"))
-          // 跑馬燈本來就會從右邊捲進來、超出圖片；其他的文字超出＝被切掉
-          if (t != WidgetType.TITLE_MARQUEE) Overflow.hits.forEach { problems += "$name：文字$it" }
+          // 跑馬燈、新聞快訊本來就會從右邊捲進來、超出圖片；其他的文字超出＝被切掉
+          if (t != WidgetType.TITLE_MARQUEE && t != WidgetType.NEWS_TICKER) Overflow.hits.forEach { problems += "$name：文字$it" }
           if (ink(img) < 0.003f) problems += "$name：幾乎是空白"
           if (Widgets.typeable(t)) {
             val half = Widgets.render(spec, ctx.copy(reveal = 0.5f))
@@ -96,7 +96,7 @@ class RenderCheckTest {
         Overflow.hits.clear()
         val b = Widgets.render(WidgetSpec(t), WidgetCtx(scale = sc, portrait = portrait, elapsedMs = 2500, chat = chat, nowRt = 100_000,
           chatSeen = chat.associate { it.id to 0L }))
-        if (t != WidgetType.TITLE_MARQUEE) Overflow.hits.forEach { problems += "${t.name} 縮放 $sc：文字$it" }
+        if (t != WidgetType.TITLE_MARQUEE && t != WidgetType.NEWS_TICKER) Overflow.hits.forEach { problems += "${t.name} 縮放 $sc：文字$it" }
         if (ink(b.image) < 0.003f) problems += "${t.name} 縮放 $sc：幾乎是空白"
       }
       // 每個預設樣子各擺一張整個畫面，人工看比例、位置

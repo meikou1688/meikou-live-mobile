@@ -150,15 +150,24 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  /**
+   * 打開剛錄好的影片（沒有就打開相簿的影片列表）。
+   * 以前用「相簿類別」和沒有網址的影片類型，有些手機（例如 vivo）會被系統解析成「安裝套件」，
+   * 畫面跳出 APP、顯示沒有套件可以安裝；改成指定內容網址，並略過安裝程式。
+   */
   private fun openGallery() {
-    val intents = listOf(
-      Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_GALLERY),
-      Intent(Intent.ACTION_VIEW).setType("video/*"),
+    val last = vm.controller.lastVideoUri
+    val intents = listOfNotNull(
+      last?.let { Intent(Intent.ACTION_VIEW).setDataAndType(it, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) },
+      Intent(Intent.ACTION_VIEW, android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI),
     )
     for (i in intents) {
-      try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: Exception) {}
+      val target = runCatching { packageManager.resolveActivity(i, 0)?.activityInfo?.packageName }.getOrNull()
+      // 查不到（Android 11 以上看不到別的 APP）照樣試；只有會開到「安裝程式」的才跳過
+      if (target?.contains("packageinstaller", ignoreCase = true) == true) continue
+      try { startActivity(i); return } catch (_: Exception) {}
     }
-    vm.controller.message = "找不到相簿 APP，影片在 Movies/Meikou Live Mobile"
+    vm.controller.message = "找不到可以看影片的 APP，影片在相簿的 Movies/Meikou Live Mobile"
   }
 }
 

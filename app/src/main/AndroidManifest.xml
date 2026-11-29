@@ -17,6 +17,14 @@
     android:name="android.permission.WRITE_EXTERNAL_STORAGE"
     android:maxSdkVersion="28" />
 
+  <!-- 相簿按鈕：要看得到能播放影片的 APP，才能避開會開到「安裝程式」的情況 -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <data android:mimeType="video/*" />
+    </intent>
+  </queries>
+
   <application
     android:allowBackup="false"
     android:icon="@mipmap/ic_launcher"
