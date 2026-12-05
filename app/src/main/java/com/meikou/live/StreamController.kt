@@ -644,6 +644,9 @@ class StreamController(private val app: Context) {
     runCatching { src.setPreferredDevice(mics.activeDevice()) }
   }
 
+  /** 軟體更新（GitHub Releases） */
+  val updater = Updater(app) { main.post(it) }
+
   private val batteryRx = object : android.content.BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: android.content.Intent) {
       val level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
@@ -675,6 +678,12 @@ class StreamController(private val app: Context) {
     }
     runCatching { (app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).registerDefaultNetworkCallback(netCallback) }
     runCatching { displayManager.registerDisplayListener(displayListener, main) }
+    // 開 APP 幾秒後檢查新版（6 小時內查過就不再連網）
+    main.postDelayed({
+      if (controls.autoUpdate) updater.checkIfDue(controls.autoUpdateDownload) { r ->
+        if (!isBusy) message = "有新版 v${r.version}，到「設定 → 軟體更新」安裝"
+      }
+    }, 4000)
     mics.onChanged = { note -> applyMic(); note?.let { message = it } }
     mics.start()
   }
@@ -700,9 +709,9 @@ class StreamController(private val app: Context) {
       else runCatching { stream.prepareAudio(44_100, true, audioBitrate, false, n.noiseSuppress) }
     }
     if (o.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
-        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true) !=
+        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false) !=
       n.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
-        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true)) applyCameraSettings()
+        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false)) applyCameraSettings()
   }
 
   /** 把對焦、曝光、白平衡、防手震、閃光燈套到相機上（相機重開後也會再套一次） */

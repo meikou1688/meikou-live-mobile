@@ -57,6 +57,10 @@ data class Controls(
   val remote: Boolean = false,
   /** 直播狀態列（fps、位元率、電量、觀看人數、收音） */
   val showStats: Boolean = true,
+  /** 開 APP 時自動檢查新版 */
+  val autoUpdate: Boolean = true,
+  /** 有新版時，在 Wi‑Fi 下自動先下載好（安裝還是要自己按） */
+  val autoUpdateDownload: Boolean = false,
 ) {
   fun toJson(): String = JSONObject().apply {
     put("torch", torch); put("fill", fill); put("mirror", mirrorFront); put("stab", stabilization)
@@ -65,6 +69,7 @@ data class Controls(
     put("chroma", chroma); put("chromaBg", chromaBg); put("chromaS", chromaSensitive.toDouble())
     put("ns", noiseSuppress); put("gain", micGain.toDouble()); put("voice", voice.name)
     put("autoSave", autoSave); put("remote", remote); put("stats", showStats)
+    put("upd", autoUpdate); put("updDl", autoUpdateDownload)
   }.toString()
 
   companion object {
@@ -83,6 +88,7 @@ data class Controls(
         noiseSuppress = o.optBoolean("ns", true), micGain = o.optDouble("gain", 1.0).toFloat(),
         voice = runCatching { Voice.valueOf(o.optString("voice")) }.getOrDefault(Voice.NONE),
         autoSave = o.optBoolean("autoSave"), remote = o.optBoolean("remote"), showStats = o.optBoolean("stats", true),
+        autoUpdate = o.optBoolean("upd", true), autoUpdateDownload = o.optBoolean("updDl", false),
       )
     }.getOrDefault(Controls())
   }

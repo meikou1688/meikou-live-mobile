@@ -174,6 +174,9 @@ fun ControlsSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit, 
       ChipRow(Voice.entries.map { it to it.label }, k.voice) { set(k.copy(voice = it)) }
       Hint("只改麥克風的聲音，音樂和影片不受影響。")
     }
+
+    SectionLabel("軟體更新")
+    Card { UpdateSection(c, k) { set(it) } }
     Hint("目前不支援：RTMP 影片來源、網頁小工具、播放清單（之後再加）。")
   }
 }
@@ -227,4 +230,50 @@ private fun SliderLine(left: String?, right: String, value: Float, range: Closed
 @Composable
 private fun Hint(text: String) {
   Text(text, color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal)
+}
+
+/** 軟體更新：目前版本、檢查、下載進度、安裝；自動檢查／自動下載開關 */
+@Composable
+private fun UpdateSection(c: StreamController, k: com.meikou.live.Controls, set: (com.meikou.live.Controls) -> Unit) {
+  val u = c.updater
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val busy = c.isBusy
+  Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text("目前版本 v${u.current}", color = C.Text, fontSize = 15.sp)
+    when (val st = u.state) {
+      is com.meikou.live.Updater.State.Idle -> {}
+      is com.meikou.live.Updater.State.Checking -> Text("正在檢查…", color = C.Muted, fontSize = 13.sp)
+      is com.meikou.live.Updater.State.UpToDate -> Text("已經是最新版", color = C.Green, fontSize = 13.sp)
+      is com.meikou.live.Updater.State.Failed -> Text(st.msg, color = Color(0xFFF2A33A), fontSize = 13.sp)
+      is com.meikou.live.Updater.State.Available -> {
+        Text("有新版 v${st.r.version}（約 ${st.r.apkSize / 1_000_000} MB）", color = C.Green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        if (st.r.notes.isNotBlank()) Text(st.r.notes, color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp)
+      }
+      is com.meikou.live.Updater.State.Downloading -> {
+        Text("下載中 ${(st.progress * 100).roundToInt()}%", color = C.Text, fontSize = 13.sp)
+        androidx.compose.material3.LinearProgressIndicator(progress = { st.progress }, modifier = Modifier.fillMaxWidth(), color = C.Green, trackColor = C.Border)
+      }
+      is com.meikou.live.Updater.State.Ready -> {
+        Text("v${st.r.version} 已下載好，按「安裝」更新", color = C.Green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        if (st.r.notes.isNotBlank()) Text(st.r.notes, color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp)
+      }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      when (val st = u.state) {
+        is com.meikou.live.Updater.State.Available ->
+          PrimaryButton("下載新版", { u.download(st.r) }, Modifier.weight(1f), bg = C.Green, fg = Color.Black)
+        is com.meikou.live.Updater.State.Ready ->
+          PrimaryButton(if (busy) "結束直播／錄影後再安裝" else "安裝", {
+            u.install(context, st.file)?.let { c.message = it }
+          }, Modifier.weight(1f), bg = C.Green, fg = Color.Black, enabled = !busy)
+        is com.meikou.live.Updater.State.Downloading, is com.meikou.live.Updater.State.Checking -> {}
+        else -> PrimaryButton("檢查更新", { u.check() }, Modifier.weight(1f), bg = C.Surface2, fg = C.Text)
+      }
+    }
+    Divider()
+    ToggleLine("自動檢查新版", "開 APP 時檢查（6 小時最多一次），有新版會提示", k.autoUpdate) { set(k.copy(autoUpdate = it)) }
+    Divider()
+    ToggleLine("Wi‑Fi 下自動下載", "有新版時先在 Wi‑Fi 下載好；安裝還是要你按，直播中不會打擾", k.autoUpdateDownload) { set(k.copy(autoUpdateDownload = it)) }
+    Hint("新版從 GitHub（meikou1688/meikou-live-mobile）下載，會核對檔案雜湊；系統也會確認是同一把金鑰簽的才讓你覆蓋安裝，設定都會保留。")
+  }
 }

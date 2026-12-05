@@ -141,10 +141,7 @@ fun StudioOverlay(
   val safe = WindowInsets.safeDrawing
 
   if (!landscape) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-      // 右側工具在上方列與下方控制面板（約 200dp）之間
-      val labels = maxHeight >= labeledColumnHeight(4, 14.dp,
-        extra = (if (c.controls.showStats) 108.dp else 76.dp) + 210.dp + 48.dp)
+    Box(Modifier.fillMaxSize()) {
       Box(Modifier.fillMaxSize().windowInsetsPadding(safe)) {
         // 上方列
         Row(
@@ -159,18 +156,13 @@ fun StudioOverlay(
         StatsBar(c, Modifier.align(Alignment.TopCenter).padding(top = 62.dp))
         if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = if (c.controls.showStats) 100.dp else 64.dp))
 
-        // 右側工具（可收起）
-        Column(
-          Modifier.align(Alignment.TopEnd).padding(top = if (c.controls.showStats) 108.dp else 76.dp, end = 12.dp),
-          verticalArrangement = Arrangement.spacedBy(14.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          if (c.toolsOpen) {
-            SideTools(c, onEffects, labels, onMic)
-            CollapseButton(rotation = 180f, desc = "收起工具列") { c.toolsOpen = false }
-          } else {
-            CollapseButton(rotation = 0f, desc = "打開工具列", filled = true) { c.toolsOpen = true }
-          }
+        // 右側工具：細長半透明膠囊（美顏、文字、麥克風），可收成一顆小按鈕；圖層在下方控制面板
+        val toolsTop = if (c.controls.showStats) 104.dp else 64.dp
+        if (c.toolsOpen) {
+          SlimToolbar(c, null, onEffects, onMic, Modifier.align(Alignment.TopEnd).padding(top = toolsTop, end = 10.dp))
+        } else {
+          CollapseButton(rotation = 0f, desc = "打開工具列", filled = true,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = toolsTop, end = 10.dp)) { c.toolsOpen = true }
         }
       }
 
@@ -196,22 +188,22 @@ fun StudioOverlay(
             .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(C.Panel)
             .swipe(vertical = true, towardsPositive = true) { collapsed = true }
             .windowInsetsPadding(safe.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-            .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            .padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(4.dp),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
           Handle(vertical = false) { collapsed = true }
           Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Image(painterResource(R.drawable.logo_wordmark), "Meikou Live Studio", Modifier.height(20.dp), contentScale = ContentScale.FillHeight)
-            if (!c.isRecording) StatusLine(info)
+            Image(painterResource(R.drawable.logo_wordmark), "Meikou Live Studio", Modifier.height(15.dp), contentScale = ContentScale.FillHeight)
+            if (!c.isRecording) StatusLine(info, Modifier.weight(1f, fill = false).padding(start = 10.dp))
           }
-          Row(horizontalArrangement = Arrangement.spacedBy(30.dp)) {
-            Mode.entries.forEach { m -> ModeTab(m, m == mode, enabled = !modeLocked) { onMode(m) } }
+          Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            Mode.entries.forEach { m -> ModeTab(m, m == mode, enabled = !modeLocked, compact = true) { onMode(m) } }
           }
           Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            SquareButton(R.drawable.ic_folder, "相簿", onGallery, size = 48)
-            BigButton(mode, c.isRecording, onBig, size = 70)
-            SquareButton(R.drawable.ic_layers, "疊加圖層", { onEffects(EffectsTab.LAYERS) }, size = 48)
+            SquareButton(R.drawable.ic_folder, "相簿", onGallery, size = 40)
+            BigButton(mode, c.isRecording, onBig, size = 58)
+            SquareButton(R.drawable.ic_layers, "疊加圖層", { onEffects(EffectsTab.LAYERS) }, size = 40)
           }
         }
       }
@@ -362,7 +354,7 @@ private fun Handle(vertical: Boolean, onClick: () -> Unit) {
   Box(
     Modifier.clickable(role = Role.Button, onClick = onClick)
       .semantics { contentDescription = "收起控制列" }
-      .padding(if (vertical) PaddingValues(horizontal = 5.dp, vertical = 24.dp) else PaddingValues(horizontal = 28.dp, vertical = 7.dp)),
+      .padding(if (vertical) PaddingValues(horizontal = 5.dp, vertical = 24.dp) else PaddingValues(horizontal = 28.dp, vertical = 5.dp)),
     contentAlignment = Alignment.Center,
   ) {
     Box(
@@ -430,16 +422,15 @@ private fun CollapseButton(rotation: Float, desc: String, filled: Boolean = fals
 
 /** 橫式用：一條細長半透明膠囊，按鈕沒有各自的底色 */
 @Composable
-private fun SlimToolbar(c: StreamController, onSettings: () -> Unit, onEffects: (EffectsTab) -> Unit, onMic: () -> Unit, modifier: Modifier) {
+private fun SlimToolbar(c: StreamController, onSettings: (() -> Unit)?, onEffects: (EffectsTab) -> Unit, onMic: () -> Unit, modifier: Modifier) {
   Column(
     modifier.width(42.dp).clip(RoundedCornerShape(21.dp)).background(Color(0x520E0F12)).padding(vertical = 3.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    SlimButton(R.drawable.ic_tune, "設定", onClick = onSettings)
+    if (onSettings != null) SlimButton(R.drawable.ic_tune, "設定", onClick = onSettings)
     SlimButton(R.drawable.ic_sparkle, "美顏") { onEffects(EffectsTab.BEAUTY) }
     SlimButton(R.drawable.ic_text, "文字") { onEffects(EffectsTab.TEXT) }
-    SlimButton(R.drawable.ic_layers, "圖層") { onEffects(EffectsTab.LAYERS) }
     SlimButton(
       if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
       if (c.micMuted) "已靜音，點一下開啟麥克風" else "麥克風",
@@ -466,21 +457,6 @@ private fun SlimButton(icon: Int, desc: String, tint: Color = C.Text, onLongClic
 }
 
 @Composable
-private fun SideTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labels: Boolean = true, onMic: () -> Unit = {}) {
-  LabeledIcon(R.drawable.ic_sparkle, "美顏", { onEffects(EffectsTab.BEAUTY) }, showLabel = labels)
-  LabeledIcon(R.drawable.ic_text, "文字", { onEffects(EffectsTab.TEXT) }, showLabel = labels)
-  LabeledIcon(R.drawable.ic_layers, "圖層", { onEffects(EffectsTab.LAYERS) }, showLabel = labels)
-  LabeledIcon(
-    if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
-    if (c.micMuted) "已靜音" else "麥克風",
-    c::toggleMic,
-    bg = if (c.micMuted) C.Red else C.Glass,
-    showLabel = labels,
-    onLongClick = onMic,
-  )
-}
-
-@Composable
 private fun SelectorPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
   Row(
     modifier.height(if (compact) 32.dp else 40.dp).clip(RoundedCornerShape(20.dp)).background(C.Glass)
@@ -503,10 +479,10 @@ private fun StatusLine(info: ModeInfo, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ModeTab(m: Mode, selected: Boolean, enabled: Boolean, vertical: Boolean = false, onClick: () -> Unit) {
+private fun ModeTab(m: Mode, selected: Boolean, enabled: Boolean, vertical: Boolean = false, compact: Boolean = false, onClick: () -> Unit) {
   val accent = if (m == Mode.CAM) C.Blue else C.Red
   Box(
-    Modifier.height(if (vertical) 30.dp else 38.dp)
+    Modifier.height(if (vertical) 30.dp else if (compact) 30.dp else 38.dp)
       .clickable(enabled = enabled || selected, role = Role.Tab, onClick = onClick)
       .padding(horizontal = 4.dp),
     contentAlignment = Alignment.Center,
@@ -519,9 +495,9 @@ private fun ModeTab(m: Mode, selected: Boolean, enabled: Boolean, vertical: Bool
       }
     } else {
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(m.label, color = if (selected) C.Text else C.Dim, fontSize = 15.sp,
+        Text(m.label, color = if (selected) C.Text else C.Dim, fontSize = if (compact) 13.sp else 15.sp,
           fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-        Box(Modifier.padding(top = 4.dp).width(28.dp).height(2.dp).background(if (selected) accent else Color.Transparent))
+        Box(Modifier.padding(top = if (compact) 2.dp else 4.dp).width(24.dp).height(2.dp).background(if (selected) accent else Color.Transparent))
       }
     }
   }

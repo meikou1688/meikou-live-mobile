@@ -93,6 +93,28 @@ jobs:
           echo "這個 APK 不是用正式金鑰簽的（Secrets 沒設好或密碼錯），不發佈。"
           exit 1
 
+      - name: 整理發佈說明
+        if: steps.rel.outputs.new == 'true'
+        run: |
+          V=${{ steps.sign.outputs.version }}
+          NOTES=$(awk -v v="## v$V" '$0==v{f=1;next} /^## /{f=0} f' docs/release-notes.md | sed '/^[[:space:]]*$/d')
+          [ -z "$NOTES" ] && NOTES="- 請看 [README](https://github.com/${{ github.repository }}/blob/main/README.md)"
+          {
+            echo "## 下載安裝"
+            echo "1. 在 Android 手機下載下面的 **MeikouLiveMobile-v$V.apk**，點開安裝。"
+            echo "2. 第一次會要求允許「安裝不明來源的應用程式」；Google Play 安全防護可能跳出警告，因為不是從 Play 商店下載的，選「仍要安裝」即可。"
+            echo "3. 之後的新版本都可以直接覆蓋安裝，設定不會不見；也可以在 APP 的「設定 → 軟體更新」直接更新。"
+            echo
+            echo "需要 Android 7.0 以上。免費、沒有廣告、沒有浮水印。"
+            echo
+            echo "## 這一版更新"
+            echo "$NOTES"
+            echo
+            echo "## 回報問題"
+            echo "到 [Issues](https://github.com/${{ github.repository }}/issues) 回報，附上手機型號、Android 版本、截圖或錄影。"
+          } > dist/body.md
+          cat dist/body.md
+
       - name: 發佈到 Releases
         if: steps.rel.outputs.new == 'true'
         uses: softprops/action-gh-release@v2
@@ -103,16 +125,4 @@ jobs:
           files: |
             dist/*.apk
             dist/SHA256.txt
-          body: |
-            ## 下載安裝
-            1. 在 Android 手機下載下面的 **MeikouLiveMobile-v${{ steps.sign.outputs.version }}.apk**，點開安裝。
-            2. 第一次會要求允許「安裝不明來源的應用程式」；Google Play 安全防護可能跳出警告，因為不是從 Play 商店下載的，選「仍要安裝」即可。
-            3. 之後的新版本都可以直接覆蓋安裝，設定不會不見。
-
-            需要 Android 7.0 以上。免費、沒有廣告、沒有浮水印。
-
-            ## 這一版更新
-            請看 [README](https://github.com/meikou1688/meikou-live-mobile/blob/main/README.md) 與 [檢測紀錄](https://github.com/meikou1688/meikou-live-mobile/blob/main/docs/QA.md)。
-
-            ## 回報問題
-            到 [Issues](https://github.com/meikou1688/meikou-live-mobile/issues) 回報，附上手機型號、Android 版本、截圖或錄影。
+          body_path: dist/body.md
