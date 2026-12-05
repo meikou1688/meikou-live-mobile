@@ -29,6 +29,15 @@ data class QrLink(val hosts: List<String>, val port: Int, val ctl: Int, val id: 
 
 enum class TallyState { UNKNOWN, OFF, PREVIEW, PROGRAM }
 
+/** QR Code 裡每個位址的種類 */
+enum class HostKind(val label: String) { LAN("區網"), TAILSCALE("Tailscale"), PUBLIC("外網"), OTHER("其他") }
+
+/** 試連一個位址的結果 */
+data class Probe(val host: String, val kind: HostKind, val ok: Boolean, val error: String = "")
+
+/** 掃描 QR Code 後的連線檢查：host＝連得上的位址；fallback＝都連不上時仍可直接送畫面試試的外網／Tailscale 位址 */
+data class QrDiagnosis(val host: String?, val fallback: String?, val summary: String, val details: List<String>)
+
 /** post：把狀態更新丟回主執行緒（APP 裡是 Handler.post，測試時直接執行） */
 class StudioLink(private val post: (() -> Unit) -> Unit) {
   var studios by mutableStateOf<List<StudioInfo>>(emptyList()); private set
@@ -36,6 +45,8 @@ class StudioLink(private val post: (() -> Unit) -> Unit) {
   var tally by mutableStateOf(TallyState.UNKNOWN); private set
   var tallyConnected by mutableStateOf(false); private set
   var tallyError by mutableStateOf<String?>(null); private set
+  /** 最近一次掃描 QR Code 連不上的原因（面板關掉再打開也看得到） */
+  var lastDiagnosis by mutableStateOf<QrDiagnosis?>(null)
 
   @Volatile private var discoverySession = 0
   @Volatile private var tallySession = 0
@@ -79,7 +90,7 @@ class StudioLink(private val post: (() -> Unit) -> Unit) {
             val hello = JSONObject().put("t", "hello").put("v", 1).put("id", link.camId).put("key", link.passphrase)
               .put("name", link.name).put("device", device)
             sock.getOutputStream().write((hello.toString() + "\n").toByteArray())
-            post { if (s == tallySession) { tallyConnected = true; tallyError = null } }
+            post { if (s == tallySession) { tallyConnected = true; tallyError = null; lastDiagnosis = null } }
             val reader = sock.getInputStream().bufferedReader()
             while (s == tallySession) {
               val line = reader.readLine() ?: break
@@ -188,20 +199,78 @@ class StudioLink(private val post: (() -> Unit) -> Unit) {
      * 導播機可能有好幾個位址（區網、Tailscale、外網），同時試連，回傳最先連上的那個
      * （在背景執行緒呼叫）。手機在外面時區網位址會連不上，所以不能一個一個等。
      */
-    fun reachableHost(hosts: List<String>, port: Int, timeoutMs: Int = 4000): String? {
-      if (hosts.isEmpty()) return null
-      val result = java.util.concurrent.atomic.AtomicReference<String?>(null)
+    fun reachableHost(hosts: List<String>, port: Int, timeoutMs: Int = 4000): String? =
+      probeHosts(hosts, port, timeoutMs).firstOrNull { it.ok }?.host
+
+    /** 同時試連每個位址；有一個通就回傳，否則等全部結束（最多 timeoutMs），附上每個位址失敗的原因 */
+    fun probeHosts(hosts: List<String>, port: Int, timeoutMs: Int = 5000): List<Probe> {
+      if (hosts.isEmpty()) return emptyList()
+      val results = java.util.concurrent.ConcurrentHashMap<String, Probe>()
       val done = java.util.concurrent.CountDownLatch(1)
       val left = java.util.concurrent.atomic.AtomicInteger(hosts.size)
       for (h in hosts) {
         thread(name = "reach-$h", isDaemon = true) {
-          val ok = runCatching { Socket().use { it.connect(InetSocketAddress(h, port), timeoutMs) } }.isSuccess
-          if (ok && result.compareAndSet(null, h)) done.countDown()
+          val r = runCatching { Socket().use { it.connect(InetSocketAddress(h, port), timeoutMs) } }
+          val p = Probe(h, hostKind(h), r.isSuccess, r.exceptionOrNull()?.let { describe(it) }.orEmpty())
+          results[h] = p
+          if (p.ok) done.countDown()
           if (left.decrementAndGet() == 0) done.countDown()
         }
       }
       done.await(timeoutMs + 500L, java.util.concurrent.TimeUnit.MILLISECONDS)
-      return result.get()
+      return hosts.map { results[it] ?: Probe(it, hostKind(it), false, "沒有回應") }
+    }
+
+    private fun describe(e: Throwable): String {
+      val m = (e.message ?: "").uppercase()
+      return when {
+        e is SocketTimeoutException || "TIMED OUT" in m || "ETIMEDOUT" in m -> "沒有回應"
+        "ECONNREFUSED" in m || e is java.net.ConnectException && "REFUSED" in m -> "有回應但連接埠沒開"
+        "ENETUNREACH" in m || "EHOSTUNREACH" in m || e is java.net.NoRouteToHostException -> "網路到不了"
+        e is java.net.UnknownHostException -> "位址錯誤"
+        else -> "連不上"
+      }
+    }
+
+    /** 判斷 IPv4 位址種類 */
+    fun hostKind(h: String): HostKind {
+      val p = h.split('.').mapNotNull { it.toIntOrNull() }
+      if (p.size != 4 || p.any { it !in 0..255 }) return HostKind.OTHER
+      return when {
+        p[0] == 10 || (p[0] == 172 && p[1] in 16..31) || (p[0] == 192 && p[1] == 168) -> HostKind.LAN
+        p[0] == 100 && p[1] in 64..127 -> HostKind.TAILSCALE
+        p[0] == 127 || p[0] == 0 || (p[0] == 169 && p[1] == 254) -> HostKind.OTHER
+        else -> HostKind.PUBLIC
+      }
+    }
+
+    /** 把試連結果變成看得懂的說明：該怎麼做才連得上 */
+    fun diagnose(probes: List<Probe>): QrDiagnosis {
+      val ok = probes.firstOrNull { it.ok }
+      val details = probes.map { "${it.host}（${it.kind.label}）：${if (it.ok) "連得上" else it.error.ifBlank { "連不上" }}" }
+      if (ok != null) return QrDiagnosis(ok.host, null, "已連上 ${ok.host}（${ok.kind.label}）", details)
+      val pub = probes.firstOrNull { it.kind == HostKind.PUBLIC }
+      val ts = probes.firstOrNull { it.kind == HostKind.TAILSCALE }
+      val fallback = (pub ?: ts)?.host
+      val summary = buildString {
+        if (pub == null && ts == null) {
+          append("這個 QR Code 裡只有區網位址，手機用 4G／5G 一定連不到。\n")
+          append("① 在電腦 Studio 的「手機攝影機」視窗勾選「外網連線」，等下面出現外網 IP（已開通）後，重新掃描。\n")
+          append("② 如果顯示路由器不支援、共用 IP 或失敗，請改用 Tailscale：電腦和手機都安裝 Tailscale、登入同一個帳號並開啟，再重新掃描。")
+        } else {
+          if (pub != null) {
+            append(
+              when (pub.error) {
+                "有回應但連接埠沒開" -> "外網位址 ${pub.host} 有回應，但 Studio 的手機連線服務沒在聽：請確認 Studio 開著、手機攝影機視窗沒有錯誤，路由器沒有轉到別台電腦。\n"
+                else -> "外網位址 ${pub.host} 沒有回應：路由器沒有把連接埠轉給這台電腦（UPnP 沒生效），或電腦防火牆擋住了。請在 Studio 取消再勾選「外網連線」，看狀態是否顯示已開通；也可以改用 Tailscale。\n"
+              },
+            )
+          }
+          if (ts != null) append("Tailscale 位址 ${ts.host} 連不上：請確認手機也安裝 Tailscale、登入和電腦同一個帳號，並已開啟連線。\n")
+          append("先直接傳送畫面試試（Tally 燈號可能不會亮）。")
+        }
+      }.trimEnd()
+      return QrDiagnosis(null, fallback, summary, details)
     }
   }
 }

@@ -409,12 +409,17 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
           return@addOnSuccessListener
         }
         busy = if (qr.hosts.size > 1) "正在連線導播機…（同時試 ${qr.hosts.size} 個位址）" else "正在連線導播機…"
+        c.studio.lastDiagnosis = null
         scope.launch {
-          val host = withContext(Dispatchers.IO) { StudioLink.reachableHost(qr.hosts, qr.ctl) }
+          val probes = withContext(Dispatchers.IO) { StudioLink.probeHosts(qr.hosts, qr.ctl) }
+          val d = StudioLink.diagnose(probes)
           busy = null
+          val host = d.host ?: d.fallback
+          if (d.host == null) c.studio.lastDiagnosis = d
           if (host == null) {
-            c.message = "連不到導播機。手機在外面時，請在 Studio 勾選「外網連線」後重新掃描，或兩邊登入同一個 Tailscale"
+            c.message = "連不到導播機，原因在面板裡"
           } else {
+            if (d.host == null) c.message = "Tally 連不上，先直接傳送畫面到 $host 試試"
             connect(CameraLink("srt://$host:${qr.port}", qr.name, host, qr.ctl, qr.id, "", qr.key))
           }
         }
@@ -468,6 +473,18 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
 
     PrimaryButton("掃描 QR Code", ::scanQr, Modifier.fillMaxWidth(), bg = C.Blue, fg = Color.White, enabled = busy == null)
     busy?.let { Text(it, color = C.Muted, fontSize = 13.sp) }
+    // 上次掃描連不上：每個位址的結果＋該怎麼做
+    c.studio.lastDiagnosis?.let { d ->
+      Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Text("上次連線檢查", color = Amber, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(d.summary, color = C.Text, fontSize = 13.sp, lineHeight = 19.sp)
+        d.details.forEach { Text("· $it", color = C.Muted, fontSize = 12.sp) }
+        Text("關閉", color = C.Blue, fontSize = 13.sp, modifier = Modifier.clickable(role = Role.Button) { c.studio.lastDiagnosis = null }.padding(vertical = 4.dp))
+      }
+    }
 
     SectionLabel("搜尋到的導播機")
     val studios = c.studio.studios
