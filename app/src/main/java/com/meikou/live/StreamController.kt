@@ -391,6 +391,10 @@ class StreamController(private val app: Context) {
     if (!beginSession(Target.CAMERA, cameraLink.name)) return
     val streamId = cameraLink.camId.ifBlank { cameraLink.name }.ifBlank { "meikou" }
     var srtUrl = srtWithStreamId(url, streamId, cameraLink.passphrase)
+    // 不在同一個區網（4G／5G 走 Tailscale 或外網）：加大 SRT 緩衝，晚到的封包才補得回來，不會變雪花
+    srtHostPort(srtUrl)?.let { (h, _) ->
+      if (StudioLink.hostKind(h) != HostKind.LAN) srtUrl = srtWithLatency(srtUrl, SRT_REMOTE_LATENCY_MS)
+    }
     // 導播機是 Tailscale 位址、內建 Tailscale 已連上：SRT 改走手機本機的轉送埠
     srtHostPort(srtUrl)?.let { (h, p) ->
       val (rh, rp) = BuiltinTailscale.route(h, p, udp = true)
