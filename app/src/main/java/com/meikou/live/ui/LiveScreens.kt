@@ -573,6 +573,21 @@ fun TailscaleCard() {
       }
       MSwitch(ts.enabled, { ts.changeEnabled(it) }, accent = C.Blue)
     }
+    // 上次當掉：說明＋可以複製錯誤內容回報
+    if (ts.crashReport.isNotBlank()) {
+      Text(
+        if (ts.state == "Error") ts.error else "上次內建 Tailscale 當掉了，已自動關閉。APP 其他功能不受影響。",
+        color = Amber, fontSize = 13.sp, lineHeight = 19.sp,
+      )
+      Text(ts.crashReport.lines().take(6).joinToString("\n"), color = C.Muted, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 6)
+      Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("複製錯誤內容", color = C.Blue, fontSize = 13.sp, modifier = Modifier.clickable(role = Role.Button) {
+          val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+          cm.setPrimaryClip(android.content.ClipData.newPlainText("Meikou Live 內建 Tailscale 錯誤", "${Build.MODEL} Android ${Build.VERSION.RELEASE}\n" + ts.crashReport))
+        }.padding(vertical = 4.dp))
+        Text("清除", color = C.Muted, fontSize = 13.sp, modifier = Modifier.clickable(role = Role.Button) { ts.clearCrash() }.padding(vertical = 4.dp))
+      }
+    }
     if (!ts.enabled) return@Column
     Text(
       ts.statusText(),

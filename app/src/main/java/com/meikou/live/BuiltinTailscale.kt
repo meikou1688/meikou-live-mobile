@@ -1,25 +1,33 @@
 package com.meikou.live
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
 import android.os.Build
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import kotlin.concurrent.thread
 
 /**
  * 內建 Tailscale：手機不用另外安裝 Tailscale App。
  *
- * 實際連線是 Go 寫的 tailnet 元件（Tailscale 官方 tsnet，BSD-3-Clause，用 gomobile 編成 .aar）。
- * 網路堆疊在 APP 裡執行，不需要 VPN 權限，只有連導播機的連線走 tailnet。
- * 連導播機的 Tailscale 位址（100.64.0.0/10）時，元件在手機 127.0.0.1 開一個轉送埠，
- * Tally（TCP）與 SRT（UDP）改連這個本機埠就會走 tailnet。
+ * Tailscale 核心（Go，Tailscale 官方 tsnet，BSD-3-Clause）在獨立程序 TailnetService（:tailnet）裡執行，
+ * 就算它當掉，APP 本身也不會關閉；當機原因會寫在 files/tailnet/crash.txt，面板上看得到、可以複製。
+ * 主程序透過 127.0.0.1 的控制介面（附隨機權杖）查狀態、開轉送埠、試連。
+ * 連導播機的 Tailscale 位址（100.64.0.0/10）時，在手機 127.0.0.1 開轉送埠，Tally（TCP）與 SRT（UDP）改連本機埠。
  *
- * 登入：瀏覽器登入（預設）、登入金鑰（只用這一次，不存檔）、自架 Headscale 網址。
- * 登入資料存在 APP 私有資料夾 files/tailnet，下次開 APP 自動連上。
+ * 安全啟動：只有「這一版曾經成功啟動過」（ts_ok_2）才會在開 APP 時自動連線；
+ * 內建 Tailscale 當掉時會自動關閉開關，不會讓 APP 一打開就出問題。
  */
 object BuiltinTailscale {
   var enabled by mutableStateOf(false); private set
@@ -28,30 +36,40 @@ object BuiltinTailscale {
   var authUrl by mutableStateOf(""); private set
   var ip by mutableStateOf(""); private set
   var error by mutableStateOf(""); private set
+  /** 上次當機的內容（可以複製給開發者） */
+  var crashReport by mutableStateOf(""); private set
 
-  /** 已連上 tailnet（JVM 單元測試裡一定是 false，不會載入原生元件） */
+  /** 已連上 tailnet（JVM 單元測試裡一定是 false） */
   @Volatile var running = false; private set
 
   private var app: Context? = null
   private val main by lazy { Handler(Looper.getMainLooper()) }
-  @Volatile private var polling = false
+  @Volatile private var session = 0
+  @Volatile private var ctlPort = 0
+  @Volatile private var ctlToken = ""
+  private var connection: ServiceConnection? = null
 
   private const val PREFS = "meikou_live"
+  private const val OK_KEY = "ts_ok_2"
+
+  private fun dir(): File? = app?.let { File(it.filesDir, "tailnet") }
+  private fun prefs() = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
   fun init(context: Context) {
     if (app != null) return
     app = context.applicationContext
     val p = prefs() ?: return
     controlUrl = p.getString("ts_control_url", "") ?: ""
-    if (p.getBoolean("ts_enabled", false)) changeEnabled(true)
+    crashReport = readCrash()
+    // 0.8.0 開了內建 Tailscale 會讓 APP 當掉：這一版沒成功啟動過就不自動連線
+    if (p.getBoolean("ts_enabled", false) && p.getBoolean(OK_KEY, false)) changeEnabled(true)
+    else if (p.getBoolean("ts_enabled", false)) p.edit().putBoolean("ts_enabled", false).apply()
   }
-
-  private fun prefs() = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
   fun changeEnabled(on: Boolean) {
     prefs()?.edit()?.putBoolean("ts_enabled", on)?.apply()
     enabled = on
-    if (on) launch("") else stop()
+    if (on) launch("") else stop("Off")
   }
 
   /** 用登入金鑰登入（金鑰只交給元件這一次，不存檔） */
@@ -71,8 +89,13 @@ object BuiltinTailscale {
 
   fun logout() {
     thread(name = "tailnet-logout", isDaemon = true) {
-      runCatching { tailnet.Tailnet.logout() }.onFailure { e -> main.post { error = e.message ?: "登出失敗" } }
+      call("/logout")?.optString("error")?.takeIf { it.isNotBlank() }?.let { e -> main.post { error = e } }
     }
+  }
+
+  fun clearCrash() {
+    crashReport = ""
+    runCatching { File(dir(), "crash.txt").delete() }
   }
 
   private fun hostName(): String {
@@ -80,44 +103,120 @@ object BuiltinTailscale {
     return "meikou-phone-" + m.ifEmpty { "android" }.take(40)
   }
 
+  private fun readCrash(): String =
+    runCatching { File(dir(), "crash.txt").readText().trim().take(6000) }.getOrDefault("")
+
   private fun launch(authKey: String) {
     val ctx = app ?: return
-    val dir = File(ctx.filesDir, "tailnet").absolutePath
-    val host = hostName()
-    val server = controlUrl
+    unbind()
+    val s = ++session
+    val d = dir() ?: return
+    d.mkdirs()
+    runCatching { File(d, "control.json").delete() }
+    runCatching { File(d, "crash.txt").delete() }
+    ctlPort = 0; ctlToken = ""
     state = "Starting"; error = ""; authUrl = ""; ip = ""
     running = false
-    thread(name = "tailnet-start", isDaemon = true) {
-      val r = runCatching { tailnet.Tailnet.start(dir, host, server, authKey) }
-      r.exceptionOrNull()?.let { e -> main.post { state = "Error"; error = e.message ?: e.toString() } }
+    val intent = Intent(ctx, TailnetService::class.java)
+      .putExtra(TailnetService.EXTRA_DIR, d.absolutePath)
+      .putExtra(TailnetService.EXTRA_HOST, hostName())
+      .putExtra(TailnetService.EXTRA_SERVER, controlUrl)
+      .putExtra(TailnetService.EXTRA_KEY, authKey)
+    val conn = object : ServiceConnection {
+      override fun onServiceConnected(name: ComponentName?, service: IBinder?) {}
+      override fun onServiceDisconnected(name: ComponentName?) {
+        // 獨立程序結束了：當掉
+        if (s == session) onCrashed()
+      }
+      override fun onBindingDied(name: ComponentName?) {
+        if (s == session) onCrashed()
+      }
     }
-    startPolling()
+    connection = conn
+    val flags = Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT
+    if (!runCatching { ctx.bindService(intent, conn, flags) }.getOrDefault(false)) {
+      connection = null
+      state = "Error"; error = "無法啟動內建 Tailscale"
+      return
+    }
+    poll(s)
   }
 
-  private fun stop() {
+  private fun unbind() {
+    val c = connection ?: return
+    connection = null
+    runCatching { app?.unbindService(c) }
+  }
+
+  private fun stop(newState: String) {
+    session++
+    unbind()
     running = false
-    state = "Off"; authUrl = ""; ip = ""; error = ""
-    thread(name = "tailnet-stop", isDaemon = true) { runCatching { tailnet.Tailnet.stop() } }
+    ctlPort = 0; ctlToken = ""
+    state = newState; authUrl = ""; ip = ""
+    if (newState == "Off") error = ""
   }
 
-  /** 每秒讀一次元件狀態，更新畫面 */
-  private fun startPolling() {
-    if (polling) return
-    polling = true
+  private fun onCrashed() {
+    val report = readCrash().ifBlank { "內建 Tailscale 的背景程序意外結束（沒有留下訊息）" }
+    main.post {
+      stop("Error")
+      error = "內建 Tailscale 當掉了，已自動關閉。APP 其他功能不受影響。"
+      crashReport = report
+      enabled = false
+      prefs()?.edit()?.putBoolean("ts_enabled", false)?.putBoolean(OK_KEY, false)?.apply()
+    }
+  }
+
+  /** 每秒讀一次狀態，更新畫面 */
+  private fun poll(s: Int) {
     thread(name = "tailnet-poll", isDaemon = true) {
-      while (enabled) {
-        val s = runCatching { tailnet.Tailnet.state() }.getOrDefault("Error")
-        val u = runCatching { tailnet.Tailnet.authURL() }.getOrDefault("")
-        val a = runCatching { tailnet.Tailnet.ip() }.getOrDefault("")
-        val e = runCatching { tailnet.Tailnet.lastError() }.getOrDefault("")
-        running = enabled && s == "Running"
-        main.post {
-          if (enabled) { state = s; authUrl = u; ip = a; error = e }
+      while (s == session) {
+        if (ctlPort == 0) readControl()
+        val st = if (ctlPort != 0) call("/status") else null
+        if (st != null) {
+          val ns = st.optString("state")
+          running = s == session && ns == "Running"
+          if (ns == "Running" || ns == "NeedsLogin") prefs()?.edit()?.putBoolean(OK_KEY, true)?.apply()
+          main.post {
+            if (s == session) {
+              state = ns; authUrl = st.optString("authURL"); ip = st.optString("ip"); error = st.optString("error")
+            }
+          }
         }
         Thread.sleep(1000)
       }
-      polling = false
     }
+  }
+
+  private fun readControl() {
+    runCatching {
+      val o = JSONObject(File(dir(), "control.json").readText())
+      ctlToken = o.getString("token")
+      ctlPort = o.getInt("port")
+    }
+  }
+
+  /** 呼叫獨立程序的控制介面（背景執行緒） */
+  private fun call(path: String, timeoutMs: Int = 3000): JSONObject? {
+    val port = ctlPort
+    if (port == 0) return null
+    return runCatching {
+      val c = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
+      c.connectTimeout = 2000
+      c.readTimeout = timeoutMs
+      c.setRequestProperty("X-Meikou-Token", ctlToken)
+      try { JSONObject(c.inputStream.bufferedReader().readText()) } finally { c.disconnect() }
+    }.getOrNull()
+  }
+
+  /** 在背景執行緒跑，等它做完（Android 不准在主執行緒連網路，即使是本機） */
+  private fun <T> offMain(timeoutMs: Long, block: () -> T): T? {
+    if (Looper.myLooper() != Looper.getMainLooper()) return block()
+    var r: T? = null
+    val t = thread(name = "tailnet-call", isDaemon = true) { r = block() }
+    t.join(timeoutMs)
+    return r
   }
 
   /** 狀態說明（畫面用） */
@@ -128,26 +227,28 @@ object BuiltinTailscale {
       "Starting" -> "連線中…"
       "NeedsLogin" -> if (authUrl.isBlank()) "需要登入，正在取得登入網址…" else "請按「登入」，在瀏覽器登入你的 $server 帳號（和電腦同一個）"
       "Running" -> "已連線（$ip），掃描 QR Code 就能從任何網路連回導播機"
-      else -> "發生錯誤：" + error.ifBlank { "未知" }
+      else -> error.ifBlank { "發生錯誤" }
     }
   }
 
   /**
    * 要連的導播機位址：Tailscale 位址而且內建 Tailscale 已連上時，改成手機本機的轉送埠；
-   * 其他情況照原樣（區網、外網，或手機另外裝了 Tailscale App）。在背景執行緒呼叫。
+   * 其他情況照原樣（區網、外網，或手機另外裝了 Tailscale App）。
    */
   fun route(host: String, port: Int, udp: Boolean): Pair<String, Int> {
     if (!running || StudioLink.hostKind(host) != HostKind.TAILSCALE) return host to port
-    val remote = "$host:$port"
-    val local = runCatching {
-      if (udp) tailnet.Tailnet.forwardUDP(remote) else tailnet.Tailnet.forwardTCP(remote)
-    }.getOrNull() ?: return host to port
-    return "127.0.0.1" to local.toInt()
+    val remote = URLEncoder.encode("$host:$port", "UTF-8")
+    val local = offMain(4000) { call("/forward?proto=${if (udp) "udp" else "tcp"}&remote=$remote")?.optInt("port", 0) } ?: 0
+    return if (local > 0) "127.0.0.1" to local else host to port
   }
 
-  /** 經內建 Tailscale 試連導播機的 TCP 埠；連得上回傳 null，否則回傳原因。只在 running 時有意義 */
-  fun probe(host: String, port: Int, timeoutMs: Int): String? =
-    runCatching { tailnet.Tailnet.probe("$host:$port", timeoutMs.toLong()) }.exceptionOrNull()?.let { it.message ?: "連不上" }
+  /** 經內建 Tailscale 試連導播機的 TCP 埠；連得上回傳 null，否則回傳原因 */
+  fun probe(host: String, port: Int, timeoutMs: Int): String? {
+    val remote = URLEncoder.encode("$host:$port", "UTF-8")
+    val r = offMain(timeoutMs + 2000L) { call("/probe?remote=$remote&timeout=$timeoutMs", timeoutMs + 1000) }
+      ?: return "內建 Tailscale 沒有回應"
+    return if (r.optBoolean("ok")) null else r.optString("error").ifBlank { "連不上" }
+  }
 }
 
 /** srt://host:port?…  的 host 與 port；不是 srt 網址回傳 null */

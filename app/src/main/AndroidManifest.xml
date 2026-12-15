@@ -55,6 +55,12 @@
       <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
     </provider>
 
+    <!-- 內建 Tailscale：獨立程序，當掉也不會讓 APP 關閉 -->
+    <service
+      android:name=".TailnetService"
+      android:exported="false"
+      android:process=":tailnet" />
+
     <service
       android:name=".LiveService"
       android:exported="false"

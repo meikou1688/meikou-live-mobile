@@ -5,9 +5,13 @@ package tailnet
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net"
+	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -175,4 +179,60 @@ func TestBrowserLoginURL(t *testing.T) {
 	defer Stop()
 	waitState(t, "NeedsLogin", 30*time.Second)
 	t.Logf("登入網址：%s", AuthURL())
+}
+
+// 獨立程序模式：control.json、權杖、/status、/forward
+func TestServiceControl(t *testing.T) {
+	controlURL := startControl(t, true)
+	testHook = func(s *tsnet.Server) { s.Store = new(mem.Store); s.Ephemeral = true }
+	defer func() { testHook = nil }()
+	dir := t.TempDir()
+	if err := RunService(dir, "phone", controlURL, ""); err != nil {
+		t.Fatal(err)
+	}
+	defer StopService()
+	b, err := os.ReadFile(filepath.Join(dir, "control.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ctl struct {
+		Port  int    `json:"port"`
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(b, &ctl); err != nil || ctl.Port == 0 || len(ctl.Token) != 32 {
+		t.Fatalf("control.json：%s %v", b, err)
+	}
+	base := "http://127.0.0.1:" + strconv.Itoa(ctl.Port)
+	// 沒有權杖要被拒絕
+	if r, err := http.Get(base + "/status"); err != nil || r.StatusCode != http.StatusForbidden {
+		t.Fatalf("沒有權杖也能用：%v %v", r, err)
+	}
+	get := func(path string) map[string]any {
+		req, _ := http.NewRequest("GET", base+path, nil)
+		req.Header.Set("X-Meikou-Token", ctl.Token)
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		var m map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		return m
+	}
+	end := time.Now().Add(30 * time.Second)
+	for time.Now().Before(end) {
+		if m := get("/status"); m["state"] == "NeedsLogin" && m["authURL"] != "" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if m := get("/status"); m["state"] != "NeedsLogin" {
+		t.Fatalf("status：%v", m)
+	}
+	if m := get("/forward?proto=udp&remote=100.64.0.9:9001"); m["port"] == nil {
+		t.Fatalf("forward：%v", m)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "crash.txt")); err != nil {
+		t.Fatalf("沒有當機記錄檔：%v", err)
+	}
 }
