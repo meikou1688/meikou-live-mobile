@@ -1,0 +1,13 @@
+# 內建 Tailscale 元件（tailnet/，tsnet）：Tailscale 有新版時開合併請求
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /tailnet
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Asia/Taipei
+    groups:
+      tailscale:
+        patterns: ["*"]

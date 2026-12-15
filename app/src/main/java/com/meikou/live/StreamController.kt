@@ -70,6 +70,7 @@ data class SlotStatus(val label: String, val state: SlotState, val kbps: Long = 
  * 加上相機預覽、錄影、濾鏡與疊加。所有公開狀態都是 Compose state，畫面會自動更新。
  */
 class StreamController(private val app: Context) {
+  init { BuiltinTailscale.init(app) }
 
   private val main = Handler(Looper.getMainLooper())
   val store = SettingsStore(app)
@@ -389,7 +390,13 @@ class StreamController(private val app: Context) {
     }
     if (!beginSession(Target.CAMERA, cameraLink.name)) return
     val streamId = cameraLink.camId.ifBlank { cameraLink.name }.ifBlank { "meikou" }
-    startSlot(KEY_CAMERA, cameraLink.name, srtWithStreamId(url, streamId, cameraLink.passphrase))
+    var srtUrl = srtWithStreamId(url, streamId, cameraLink.passphrase)
+    // 導播機是 Tailscale 位址、內建 Tailscale 已連上：SRT 改走手機本機的轉送埠
+    srtHostPort(srtUrl)?.let { (h, p) ->
+      val (rh, rp) = BuiltinTailscale.route(h, p, udp = true)
+      if (rh != h || rp != p) srtUrl = srtReplaceHostPort(srtUrl, rh, rp)
+    }
+    startSlot(KEY_CAMERA, cameraLink.name, srtUrl)
     if (cameraLink.hasTally) studio.startTally(cameraLink, android.os.Build.MODEL ?: "Android")
   }
 

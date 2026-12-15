@@ -53,6 +53,7 @@ Meikou Live Mobile 是免費、開源的手機直播 APP（Android），可以�
 
 ```bash
 bash scripts/build-rootencoder.sh   # 第一次：編譯推流函式庫到本機 Maven
+bash scripts/build-tailnet.sh       # 第一次：編譯內建 Tailscale 元件（需要 Go 與 Android NDK）
 ./gradlew :app:testDebugUnitTest    # 單元測試：導播機搜尋、Tally、YouTube／Facebook 回應解析、圖層擺放、混音
 ./gradlew :app:assembleRelease      # APK 在 app/build/outputs/apk/release/
 ```
@@ -62,6 +63,7 @@ bash scripts/build-rootencoder.sh   # 第一次：編譯推流函式庫到本機
 ## 使用的開源專案
 
 - [RootEncoder](https://github.com/pedroSG94/RootEncoder)（Apache 2.0）：相機、編碼、RTMP / SRT 推流
+- [Tailscale tsnet](https://github.com/tailscale/tailscale)（BSD-3-Clause）：內建 Tailscale（`tailnet/`，用 gomobile 編成 .aar）
 - Jetpack Compose（Apache 2.0）：介面
 - Google 程式碼掃描器（play-services-code-scanner）：掃描導播機的 QR Code
 - [思源黑體 Noto Sans TC Bold](https://github.com/notofonts/noto-cjk)（SIL OFL 1.1）：所有標題、姓名標、時鐘、小工具的字體
