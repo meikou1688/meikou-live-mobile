@@ -185,6 +185,34 @@ class StudioLink(private val post: (() -> Unit) -> Unit) {
       return list.distinct()
     }
 
+    /**
+     * 掃 QR Code 後向導播機要全部手機攝影機，讓使用者自己選鏡頭代號（在背景執行緒呼叫）。
+     * 用 QR Code 裡那台的 id＋密碼證明身分。舊版導播機不認得這個要求，會逾時回傳 null。
+     */
+    fun queryCams(host: String, ctl: Int, id: String, key: String, timeoutMs: Int = 3000): StudioInfo? {
+      val (h, p) = BuiltinTailscale.route(host, ctl, udp = false)
+      return runCatching {
+        Socket().use { sock ->
+          sock.connect(InetSocketAddress(h, p), timeoutMs)
+          sock.soTimeout = timeoutMs
+          val req = JSONObject().put("t", "list").put("v", 1).put("id", id).put("key", key).toString() + "\n"
+          sock.getOutputStream().apply { write(req.toByteArray()); flush() }
+          val reader = sock.getInputStream().bufferedReader()
+          var result: StudioInfo? = null
+          while (result == null) {
+            val line = reader.readLine() ?: break
+            if (line.length > 64 * 1024) break
+            val o = runCatching { JSONObject(line) }.getOrNull() ?: continue
+            when (o.optString("t")) {
+              "studio" -> result = parseStudio(line, host)
+              "error" -> break
+            }
+          }
+          result
+        }
+      }.getOrNull()
+    }
+
     /** 解析導播機畫面上的 QR Code */
     fun parseQr(text: String): QrLink? {
       val uri = runCatching { Uri.parse(text.trim()) }.getOrNull() ?: return null

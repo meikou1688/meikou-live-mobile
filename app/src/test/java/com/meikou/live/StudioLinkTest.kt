@@ -138,4 +138,42 @@ class RemoteLinkTest {
     assertEquals("srt://h:9000?streamid=k1", Destination(Platform.CUSTOM, "srt://h:9000", "k1").endpoint())
     assertEquals("srt://h:9000?streamid=meikou", Destination(Platform.CUSTOM, "srt://h:9000", "").endpoint())
   }
+
+  /** 模擬導播機的 TCP 47801：用 QR Code 那台的 id＋密碼查全部手機攝影機 */
+  @Test
+  fun queryCamsAfterScan() {
+    val server = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
+    val t = thread(isDaemon = true) {
+      repeat(2) {
+        server.accept().use { s ->
+          val req = JSONObject(s.getInputStream().bufferedReader().readLine())
+          val reply = if (req.getString("t") == "list" && req.getString("key") == "right-key-123") {
+            """{"t":"studio","v":1,"name":"PC","ctl":47801,"cams":[{"id":"a","name":"手機 CAM 1","port":9001,"busy":false,"key":"k1aaaaaaaa"},{"id":"b","name":"手機 CAM 2","port":9002,"busy":true,"key":"k2bbbbbbbb"}]}"""
+          } else {
+            """{"t":"error","msg":"密碼不符"}"""
+          }
+          s.getOutputStream().write((reply + "\n").toByteArray())
+          s.getOutputStream().flush()
+        }
+      }
+    }
+    val ok = StudioLink.queryCams("127.0.0.1", server.localPort, "b", "right-key-123")
+    assertNotNull(ok)
+    assertEquals(listOf("手機 CAM 1", "手機 CAM 2"), ok!!.cams.map { it.name })
+    assertEquals("127.0.0.1", ok.host)
+    assertTrue(ok.cams[1].busy)
+    assertEquals(null, StudioLink.queryCams("127.0.0.1", server.localPort, "b", "wrong"))
+    t.join(3000)
+    server.close()
+  }
+
+  @Test
+  fun queryCamsOldStudioTimesOut() {
+    // 舊版導播機不回應 list：逾時回傳 null，手機改用 QR Code 那台
+    val server = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
+    val t = thread(isDaemon = true) { runCatching { server.accept().use { Thread.sleep(1500) } } }
+    assertEquals(null, StudioLink.queryCams("127.0.0.1", server.localPort, "a", "k", timeoutMs = 500))
+    t.join(3000)
+    server.close()
+  }
 }

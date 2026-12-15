@@ -368,6 +368,47 @@ fun SheetHeader(title: String, onClose: () -> Unit) {
   }
 }
 
+// ---------------- 掃 QR Code 後選鏡頭代號 ----------------
+
+@Composable
+fun CamPicker(studio: StudioInfo, scannedId: String, onPick: (StudioCam) -> Unit, onCancel: () -> Unit) {
+  Column(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).padding(horizontal = 14.dp, vertical = 12.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Text("選擇鏡頭代號", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    Text("${studio.name} 有 ${studio.cams.size} 個手機攝影機，要當哪一個？", color = C.Muted, fontSize = 13.sp, lineHeight = 19.sp)
+    studio.cams.forEach { cam ->
+      val scanned = cam.id == scannedId
+      Row(
+        Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp))
+          .background(if (scanned) C.Blue.copy(alpha = 0.15f) else Color.Transparent)
+          .clickable(role = Role.Button) { onPick(cam) }.padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Icon(painterResource(R.drawable.ic_broadcast), null, tint = C.Text, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+          Text(cam.name, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+          Text(
+            when {
+              cam.busy -> "已有其他手機連著"
+              scanned -> "剛剛掃的 QR Code"
+              else -> "空著，可以用"
+            },
+            color = if (cam.busy) Amber else C.Muted, fontSize = 12.sp,
+          )
+        }
+        Text("用這個", color = C.Blue, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+      }
+    }
+    Text(
+      "取消", color = C.Muted, fontSize = 13.sp,
+      modifier = Modifier.clickable(role = Role.Button, onClick = onCancel).padding(vertical = 6.dp),
+    )
+  }
+}
+
 // ---------------- 導播機連線設定 ----------------
 
 @Composable
@@ -379,6 +420,8 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
   var name by remember { mutableStateOf(c.cameraLink.name) }
   var pass by remember { mutableStateOf(if (c.cameraLink.hasTally) "" else c.cameraLink.passphrase) }
   var busy by remember { mutableStateOf<String?>(null) }
+  // 掃完 QR Code：導播機有好幾台手機攝影機時讓使用者選鏡頭代號（second = QR Code 上那台的 id）
+  var pick by remember { mutableStateOf<Pair<StudioInfo, String>?>(null) }
   val connected = c.link != LinkState.IDLE && c.target == Target.CAMERA
 
   // 面板打開、還沒連線時持續搜尋區網裡的導播機
@@ -419,9 +462,19 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
           if (d.host == null) c.studio.lastDiagnosis = d
           if (host == null) {
             c.message = "連不到導播機，原因在面板裡"
-          } else {
-            if (d.host == null) c.message = "Tally 連不上，先直接傳送畫面到 $host 試試"
+          } else if (d.host == null) {
+            c.message = "Tally 連不上，先直接傳送畫面到 $host 試試"
             connect(CameraLink("srt://$host:${qr.port}", qr.name, host, qr.ctl, qr.id, "", qr.key))
+          } else {
+            // 問導播機有哪些鏡頭可以選；舊版導播機不支援就直接用 QR Code 上那台
+            busy = "正在讀取鏡頭代號…"
+            val info = withContext(Dispatchers.IO) { StudioLink.queryCams(host, qr.ctl, qr.id, qr.key) }
+            busy = null
+            if (info != null && info.cams.size > 1 && info.cams.any { it.id == qr.id }) {
+              pick = info to qr.id
+            } else {
+              connect(CameraLink("srt://$host:${qr.port}", qr.name, host, qr.ctl, qr.id, info?.name.orEmpty(), qr.key))
+            }
           }
         }
       }
@@ -469,6 +522,11 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
           GhostButton("中斷連線", onEnd)
         }
       }
+      return@SheetFrame
+    }
+
+    pick?.let { (studio, scannedId) ->
+      CamPicker(studio, scannedId, onPick = { cam -> pick = null; connectStudio(studio, cam) }, onCancel = { pick = null })
       return@SheetFrame
     }
 

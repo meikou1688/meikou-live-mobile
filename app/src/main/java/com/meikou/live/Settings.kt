@@ -186,6 +186,16 @@ class SettingsStore(context: Context) {
  * RootEncoder 的 SRT 網址一定要有 streamid（或路徑），沒有會直接拒絕連線。
  * 沒寫的話補上 streamid=meikou；有密碼時加上 passphrase（AES-128）。
  */
+/** 遠端（4G／5G、Tailscale、外網）用的 SRT 緩衝毫秒數：行動網路延遲和抖動大，太短會掉封包變成雪花 */
+const val SRT_REMOTE_LATENCY_MS = 1000
+
+/** SRT 網址沒有指定 latency 時補上（毫秒） */
+fun srtWithLatency(url: String, ms: Int): String {
+  if (!url.startsWith("srt://", ignoreCase = true)) return url
+  if (Regex("[?&]latency=", RegexOption.IGNORE_CASE).containsMatchIn(url)) return url
+  return url + (if (url.contains('?')) "&" else "?") + "latency=" + ms
+}
+
 fun srtWithStreamId(url: String, streamId: String = "meikou", passphrase: String = ""): String {
   if (!url.startsWith("srt://", ignoreCase = true)) return url
   var u = url
