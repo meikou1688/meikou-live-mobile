@@ -43,12 +43,12 @@ object BuiltinTailscale {
     app = context.applicationContext
     val p = prefs() ?: return
     controlUrl = p.getString("ts_control_url", "") ?: ""
-    if (p.getBoolean("ts_enabled", false)) setEnabled(true)
+    if (p.getBoolean("ts_enabled", false)) changeEnabled(true)
   }
 
   private fun prefs() = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-  fun setEnabled(on: Boolean) {
+  fun changeEnabled(on: Boolean) {
     prefs()?.edit()?.putBoolean("ts_enabled", on)?.apply()
     enabled = on
     if (on) launch("") else stop()

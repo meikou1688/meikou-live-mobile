@@ -571,7 +571,7 @@ fun TailscaleCard() {
         Text("內建 Tailscale", color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Text("不用另外安裝 Tailscale App，手機在外面用 4G／5G 也能連回導播機", color = C.Muted, fontSize = 12.sp, lineHeight = 17.sp)
       }
-      MSwitch(ts.enabled, { ts.setEnabled(it) }, accent = C.Blue)
+      MSwitch(ts.enabled, { ts.changeEnabled(it) }, accent = C.Blue)
     }
     if (!ts.enabled) return@Column
     Text(
