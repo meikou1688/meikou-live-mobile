@@ -2,6 +2,11 @@
 
 每一版發佈時，GitHub 會把對應版本的那一段放進 Releases 的「這一版更新」，APP 的「設定 → 軟體更新」也會顯示。
 
+## v0.8.1
+- 修正：打開「內建 Tailscale」後 APP 會關閉，而且之後再也打不開。更新後 APP 可以正常開啟，內建 Tailscale 會先關著
+- 內建 Tailscale 改在獨立的背景程序執行：就算它出問題，也只會自動關掉內建 Tailscale，直播、錄影和其他功能不受影響；面板上會顯示原因，可以按「複製錯誤內容」回報
+- 不再把 Tailscale 的除錯記錄上傳到 Tailscale
+
 ## v0.8.0
 - 內建 Tailscale：手機不用再另外安裝 Tailscale App。在「導播機攝影機模式」面板打開「內建 Tailscale」，按「登入」用瀏覽器登入和電腦同一個 Tailscale 帳號，掃描 QR Code 就能從任何網路連回導播機（電腦版 Meikou Live Studio 也已內建）
 - 也可以用登入金鑰登入，或填自架的 Headscale 伺服器

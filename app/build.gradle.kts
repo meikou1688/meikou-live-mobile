@@ -21,8 +21,8 @@ android {
     applicationId = "com.meikou.live"
     minSdk = 24
     targetSdk = 36
-    versionCode = 26
-    versionName = "0.8.0"
+    versionCode = 27
+    versionName = "0.8.1"
   }
 
   signingConfigs {

@@ -23,7 +23,8 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 gomobile init
 mkdir -p "$(dirname "$OUT")"
 # 只編 ARM（幾乎所有 Android 手機）；-androidapi 24 對應 minSdk
-gomobile bind -target=android/arm64,android/arm -androidapi 24 \
+# ts_omit_logtail：不把除錯記錄上傳到 Tailscale（tsnet 預設會上傳）
+gomobile bind -target=android/arm64,android/arm -androidapi 24 -tags ts_omit_logtail \
   -trimpath -ldflags="-s -w" -o "$OUT" .
 rm -f "$ROOT/app/libs/tailnet-sources.jar"
 ls -la "$OUT"
