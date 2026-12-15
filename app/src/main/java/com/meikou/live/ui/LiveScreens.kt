@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.meikou.live.BuiltinTailscale
 import com.meikou.live.CameraLink
 import com.meikou.live.ChatMessage
 import com.meikou.live.ChatSource
@@ -486,6 +487,8 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
       }
     }
 
+    TailscaleCard()
+
     SectionLabel("搜尋到的導播機")
     val studios = c.studio.studios
     if (studios.isEmpty()) {
@@ -545,5 +548,67 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
         "。裝置：${Build.MODEL}",
       color = C.Muted, fontSize = 12.sp,
     )
+  }
+}
+
+// ---------------- 內建 Tailscale ----------------
+
+/** 內建 Tailscale：不用另外裝 Tailscale App，手機在外面也能連回導播機 */
+@Composable
+fun TailscaleCard() {
+  val context = LocalContext.current
+  val ts = BuiltinTailscale
+  var showKey by remember { mutableStateOf(false) }
+  var showServer by remember { mutableStateOf(false) }
+  var key by remember { mutableStateOf("") }
+  var server by remember { mutableStateOf(ts.controlUrl) }
+  Column(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.Surface).padding(14.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+        Text("內建 Tailscale", color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text("不用另外安裝 Tailscale App，手機在外面用 4G／5G 也能連回導播機", color = C.Muted, fontSize = 12.sp, lineHeight = 17.sp)
+      }
+      MSwitch(ts.enabled, { ts.changeEnabled(it) }, accent = C.Blue)
+    }
+    if (!ts.enabled) return@Column
+    Text(
+      ts.statusText(),
+      color = when (ts.state) { "Running" -> C.Green; "Error" -> Amber; else -> C.Muted },
+      fontSize = 13.sp, lineHeight = 19.sp,
+    )
+    if (ts.state == "NeedsLogin" && ts.authUrl.isNotBlank()) {
+      PrimaryButton(
+        "登入", onClick = {
+          runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(ts.authUrl))) }
+        },
+        modifier = Modifier.fillMaxWidth(), bg = C.Blue, fg = Color.White,
+      )
+    }
+    if (ts.state == "Running") {
+      Text("登出", color = C.Muted, fontSize = 13.sp, modifier = Modifier.clickable(role = Role.Button) { ts.logout() }.padding(vertical = 4.dp))
+    } else {
+      Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("用登入金鑰", color = C.Blue, fontSize = 13.sp, modifier = Modifier.clickable(role = Role.Button) { showKey = !showKey }.padding(vertical = 4.dp))
+        Text("自架伺服器", color = C.Blue, fontSize = 13.sp, modifier = Modifier.clickable(role = Role.Button) { showServer = !showServer }.padding(vertical = 4.dp))
+      }
+    }
+    if (showKey && ts.state != "Running") {
+      Field(key, { key = it.trim() }, "登入金鑰（auth key）", Modifier.fillMaxWidth(), secret = true)
+      Text("金鑰只用來登入這一次，不會存起來。", color = C.Muted, fontSize = 12.sp)
+      PrimaryButton(
+        "用金鑰登入", onClick = { ts.loginWithKey(key); key = ""; showKey = false },
+        modifier = Modifier.fillMaxWidth(), bg = C.Surface2, fg = C.Text, enabled = key.isNotBlank(),
+      )
+    }
+    if (showServer && ts.state != "Running") {
+      Field(server, { server = it.trim() }, "Headscale 網址（空白＝Tailscale 官方）", Modifier.fillMaxWidth(), placeholder = "https://hs.example.com")
+      PrimaryButton(
+        "套用", onClick = { ts.updateControlUrl(server); showServer = false },
+        modifier = Modifier.fillMaxWidth(), bg = C.Surface2, fg = C.Text,
+      )
+    }
   }
 }

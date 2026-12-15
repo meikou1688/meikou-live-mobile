@@ -84,7 +84,9 @@ class StudioLink(private val post: (() -> Unit) -> Unit) {
         try {
           Socket().use { sock ->
             tallySocket = sock
-            sock.connect(InetSocketAddress(link.ctlHost, link.ctlPort), 3000)
+            // 內建 Tailscale 已連上、導播機是 Tailscale 位址時，走手機本機的轉送埠
+            val (host, port) = BuiltinTailscale.route(link.ctlHost, link.ctlPort, udp = false)
+            sock.connect(InetSocketAddress(host, port), 3000)
             sock.soTimeout = 15_000 // 導播機每 5 秒 ping 一次
             sock.tcpNoDelay = true
             val hello = JSONObject().put("t", "hello").put("v", 1).put("id", link.camId).put("key", link.passphrase)
@@ -210,8 +212,14 @@ class StudioLink(private val post: (() -> Unit) -> Unit) {
       val left = java.util.concurrent.atomic.AtomicInteger(hosts.size)
       for (h in hosts) {
         thread(name = "reach-$h", isDaemon = true) {
-          val r = runCatching { Socket().use { it.connect(InetSocketAddress(h, port), timeoutMs) } }
-          val p = Probe(h, hostKind(h), r.isSuccess, r.exceptionOrNull()?.let { describe(it) }.orEmpty())
+          val p = if (hostKind(h) == HostKind.TAILSCALE && BuiltinTailscale.running) {
+            // 經內建 Tailscale 試連
+            val err = BuiltinTailscale.probe(h, port, timeoutMs)
+            Probe(h, HostKind.TAILSCALE, err == null, if (err == null) "" else "內建 Tailscale 連不上")
+          } else {
+            val r = runCatching { Socket().use { it.connect(InetSocketAddress(h, port), timeoutMs) } }
+            Probe(h, hostKind(h), r.isSuccess, r.exceptionOrNull()?.let { describe(it) }.orEmpty())
+          }
           results[h] = p
           if (p.ok) done.countDown()
           if (left.decrementAndGet() == 0) done.countDown()
@@ -256,7 +264,7 @@ class StudioLink(private val post: (() -> Unit) -> Unit) {
         if (pub == null && ts == null) {
           append("這個 QR Code 裡只有區網位址，手機用 4G／5G 一定連不到。\n")
           append("① 在電腦 Studio 的「手機攝影機」視窗勾選「外網連線」，等下面出現外網 IP（已開通）後，重新掃描。\n")
-          append("② 如果顯示路由器不支援、共用 IP 或失敗，請改用 Tailscale：電腦和手機都安裝 Tailscale、登入同一個帳號並開啟，再重新掃描。")
+          append("② 如果顯示路由器不支援、共用 IP 或失敗，請改用 Tailscale：電腦 Studio 勾選「內建 Tailscale」並登入，手機在這個面板打開「內建 Tailscale」、登入同一個帳號，再重新掃描。兩邊都不用另外安裝 Tailscale。")
         } else {
           if (pub != null) {
             append(
@@ -266,7 +274,7 @@ class StudioLink(private val post: (() -> Unit) -> Unit) {
               },
             )
           }
-          if (ts != null) append("Tailscale 位址 ${ts.host} 連不上：請確認手機也安裝 Tailscale、登入和電腦同一個帳號，並已開啟連線。\n")
+          if (ts != null) append("Tailscale 位址 ${ts.host} 連不上：請在這個面板打開「內建 Tailscale」並登入和電腦同一個帳號（或手機的 Tailscale App 已開啟連線），再重新掃描。\n")
           append("先直接傳送畫面試試（Tally 燈號可能不會亮）。")
         }
       }.trimEnd()

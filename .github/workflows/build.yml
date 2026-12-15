@@ -36,6 +36,21 @@ jobs:
       - name: 編譯 RootEncoder
         run: bash scripts/build-rootencoder.sh
 
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tailnet/go.mod
+          cache-dependency-path: tailnet/go.sum
+
+      - name: 測試內建 Tailscale 元件
+        working-directory: tailnet
+        # 用 Tailscale 的測試伺服器實際驗證：瀏覽器登入網址、Tally（TCP）與 SRT（UDP）轉送到導播機
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: 編譯內建 Tailscale 元件（tailnet.aar）
+        run: bash scripts/build-tailnet.sh
+
       - name: 還原簽章金鑰（有設定 Secrets 才會用正式金鑰）
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

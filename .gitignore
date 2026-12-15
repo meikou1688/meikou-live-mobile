@@ -13,3 +13,7 @@ captures/
 keystore/
 *.jks
 *.keystore
+
+# 內建 Tailscale 元件由 scripts/build-tailnet.sh 產生
+app/libs/tailnet.aar
+app/libs/tailnet-sources.jar

@@ -21,8 +21,8 @@ android {
     applicationId = "com.meikou.live"
     minSdk = 24
     targetSdk = 36
-    versionCode = 25
-    versionName = "0.7.1"
+    versionCode = 26
+    versionName = "0.8.0"
   }
 
   signingConfigs {
@@ -66,6 +66,8 @@ kotlin {
 
 dependencies {
   implementation("com.github.pedroSG94:library:2.8.2")
+  // 內建 Tailscale（tailnet/ 用 gomobile 編成，scripts/build-tailnet.sh）
+  implementation(files("libs/tailnet.aar"))
 
   implementation(platform("androidx.compose:compose-bom:2026.11.01"))
   implementation("androidx.compose.ui:ui")
