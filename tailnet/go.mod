@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	golang.org/x/mobile v0.0.0-20261210021432-8278c22f72ca
-	tailscale.com v1.106.6
+	tailscale.com v1.106.7
 )
 
 require (
