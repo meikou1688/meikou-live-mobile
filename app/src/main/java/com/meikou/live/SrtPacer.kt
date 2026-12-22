@@ -22,7 +22,9 @@ import kotlin.concurrent.thread
  * 回程（導播機的確認、重送要求）原路送回 SRT。rateBytesPerSecond 跟著目前畫質調整。
  */
 class SrtPacer(private val remote: InetSocketAddress) {
-  private val local = DatagramSocket(InetSocketAddress(InetAddress.getLoopbackAddress(), 0)).apply {
+  // 一定要綁 IPv4 的 127.0.0.1：SRT 網址寫的是 127.0.0.1，而 Android 的 getLoopbackAddress() 是 IPv6 的 ::1
+  // （v0.8.4 就是這樣，畫面完全送不進來）
+  private val local = DatagramSocket(InetSocketAddress(LOCALHOST, 0)).apply {
     runCatching { receiveBufferSize = 4 shl 20 }
   }
   private val out = DatagramSocket().apply {
@@ -40,6 +42,8 @@ class SrtPacer(private val remote: InetSocketAddress) {
   @Volatile var dropped = 0L; private set
 
   val localPort: Int get() = local.localPort
+  /** 給 SRT 的本機位址（固定 127.0.0.1，和網址一致） */
+  val localHost: String get() = local.localAddress.hostAddress ?: "127.0.0.1"
 
   fun start(): SrtPacer {
     thread(name = "srt-pacer-in", isDaemon = true) {
@@ -87,6 +91,8 @@ class SrtPacer(private val remote: InetSocketAddress) {
   }
 
   companion object {
+    val LOCALHOST: InetAddress = InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
+
     /** 最多排 4096 個（約 5 MB，2.5 Mbps 約 16 秒）；超過代表網路長時間跟不上，交給自動降畫質 */
     const val QUEUE = 4096
     const val MIN_RATE = 1_000_000L / 8

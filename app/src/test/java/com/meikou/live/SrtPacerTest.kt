@@ -14,8 +14,10 @@ class SrtPacerTest {
     val studio = DatagramSocket(InetSocketAddress(InetAddress.getLoopbackAddress(), 0)).apply { receiveBufferSize = 8 shl 20 }
     val pacer = SrtPacer(InetSocketAddress(InetAddress.getLoopbackAddress(), studio.localPort)).start()
     pacer.rateBytesPerSecond = 1332L * 1000 // 每秒 1000 個封包
-    val phone = DatagramSocket(InetSocketAddress(InetAddress.getLoopbackAddress(), 0))
-    val to = InetSocketAddress(InetAddress.getLoopbackAddress(), pacer.localPort)
+    val phone = DatagramSocket(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
+    // 和 APP 一樣照網址送到 127.0.0.1（v0.8.4 在 Android 上綁到 ::1，畫面送不進來）
+    assertEquals("127.0.0.1", pacer.localHost)
+    val to = InetSocketAddress(InetAddress.getByName("127.0.0.1"), pacer.localPort)
     val pkt = ByteArray(1332)
     // 關鍵畫面：一次 300 個
     val t0 = System.nanoTime()
