@@ -595,7 +595,9 @@ class StreamController(private val app: Context) {
   /** 遠端導播機（4G／5G）：看 SRT 掉包調整畫質，並更新畫面上的連線狀況 */
   private fun onRemoteStats(route: Route, report: StreamingStatsReport, ctl: LossRateController) {
     val client = stream.getStreamClient(route.type, route.index) as? SrtStreamClient
-    val lost = client?.getPacketsLost()?.toLong() ?: 0L
+    // 用「不重複」的掉包數：導播機對還沒補到的封包會一再提出重送要求，getPacketsLost() 會重複算，
+    // 實際 1% 掉包算成 3% 以上，畫質一路被降到 0.9 Mbps（電腦模擬實測）
+    val lost = client?.getPacketsLostUnique()?.toLong() ?: 0L
     val sent = report.totalBytesOut / SRT_PAYLOAD_BYTES
     val first = linkHealth == null
     ctl.onSecond(sent, lost)?.let { stream.setVideoBitrateOnFly(it); srtPacer?.setVideoBitrate(it) }
@@ -1740,7 +1742,8 @@ class StreamController(private val app: Context) {
   companion object {
     const val KEY_CAMERA = "CAMERA"
     /** RootEncoder 每個 SRT 資料封包裝 7 個 MPEG-TS 封包（7 × 188） */
-    const val SRT_PAYLOAD_BYTES = 1316L
+    // 遠端（經 SrtPacer）時每包影像 1128 位元組（見 SrtPacer.SAFE_MTU）
+    const val SRT_PAYLOAD_BYTES = 1128L
   }
 }
 

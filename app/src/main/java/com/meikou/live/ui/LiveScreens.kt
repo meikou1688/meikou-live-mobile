@@ -268,14 +268,25 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
       else -> "已連線 · ${c.quality.summary} · %.1f Mbps".format(c.bitrateKbps / 1000f)
     }
     val linkOk = c.link == LinkState.LIVE
+    // 4G／5G：掉包、延遲、直連或經中繼一直顯示在畫面上，出問題截圖就看得到
+    val health = c.linkHealth?.takeIf { linkOk }
     val info: @Composable () -> Unit = {
       Row(
-        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xB80E0F12)).padding(horizontal = 14.dp),
+        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xB80E0F12))
+          .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(if (linkOk) C.Green else Amber))
-        Text(linkText, color = C.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Column {
+          Text(linkText, color = C.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+          health?.let { h ->
+            Text(
+              h.short, fontSize = 11.sp, maxLines = 1,
+              color = if (h.lossPercent >= LossRateController.BAD_LOSS) Amber else C.Muted,
+            )
+          }
+        }
       }
     }
     val buttons: @Composable () -> Unit = {

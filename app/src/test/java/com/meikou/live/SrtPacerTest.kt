@@ -53,4 +53,60 @@ class SrtPacerTest {
     assertEquals((2_500_000 * 2L + 200_000L) / 8, p.rateBytesPerSecond)
     p.stop()
   }
+
+  private fun handshake(mtu: Int, controlType: Int = 0): ByteArray {
+    val b = java.nio.ByteBuffer.allocate(64)
+    b.putShort((0x8000 or controlType).toShort()) // 控制封包
+    b.position(16)
+    b.putInt(5) // 版本
+    b.putInt(0) // 加密＋延伸
+    b.putInt(12345) // 起始序號
+    b.putInt(mtu)
+    b.putInt(8192) // flow window
+    return b.array()
+  }
+
+  private fun mtuOf(b: ByteArray) = java.nio.ByteBuffer.wrap(b, 28, 4).int
+
+  @Test
+  fun handshakeMtuLimitedSoPacketsFitTailscale() {
+    // 導播機回 1500：改成 1200 → RootEncoder 每包 6 個 TS（1128 位元組），IP 封包 1172 < Tailscale 的 1280
+    val hs = handshake(1500)
+    assertTrue(SrtPacer.limitHandshakeMtu(hs, hs.size))
+    assertEquals(SrtPacer.SAFE_MTU, mtuOf(hs))
+    val payload = (SrtPacer.SAFE_MTU - 16) / 188 * 188
+    assertEquals(1128, payload)
+    assertTrue("IP 封包 ${payload + 16 + 28} 要小於 1280", payload + 16 + 28 <= 1280)
+    // 已經夠小的不動；資料封包、其他控制封包（ACK）不動
+    val small = handshake(1000)
+    assertTrue(!SrtPacer.limitHandshakeMtu(small, small.size))
+    assertEquals(1000, mtuOf(small))
+    val ack = handshake(1500, controlType = 2)
+    assertTrue(!SrtPacer.limitHandshakeMtu(ack, ack.size))
+    assertEquals(1500, mtuOf(ack))
+    val data = handshake(1500).also { it[0] = 0x12 }
+    assertTrue(!SrtPacer.limitHandshakeMtu(data, data.size))
+  }
+
+  @Test
+  fun pacerRewritesHandshakeOnTheWayBack() {
+    val studio = DatagramSocket(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
+    val pacer = SrtPacer(InetSocketAddress(InetAddress.getByName("127.0.0.1"), studio.localPort)).start()
+    val phone = DatagramSocket(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0)).apply { soTimeout = 3000 }
+    val to = InetSocketAddress(InetAddress.getByName("127.0.0.1"), pacer.localPort)
+    val hello = handshake(1500)
+    phone.send(DatagramPacket(hello, hello.size, to))
+    studio.soTimeout = 3000
+    val buf = ByteArray(2048)
+    val got = DatagramPacket(buf, buf.size)
+    studio.receive(got)
+    // 手機送出去的不改（導播機看到的照原樣）
+    assertEquals(1500, java.nio.ByteBuffer.wrap(got.data, 28, 4).int)
+    val reply = handshake(1500)
+    studio.send(DatagramPacket(reply, reply.size, got.socketAddress))
+    val back = DatagramPacket(ByteArray(2048), 2048)
+    phone.receive(back)
+    assertEquals(SrtPacer.SAFE_MTU, java.nio.ByteBuffer.wrap(back.data, 28, 4).int)
+    pacer.stop(); studio.close(); phone.close()
+  }
 }

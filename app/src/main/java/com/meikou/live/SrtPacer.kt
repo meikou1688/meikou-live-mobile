@@ -72,6 +72,7 @@ class SrtPacer(private val remote: InetSocketAddress) {
         val p = DatagramPacket(buf, buf.size)
         try { out.receive(p) } catch (_: Exception) { if (!running) break else continue }
         val a = app ?: continue
+        limitHandshakeMtu(p.data, p.length)
         try { local.send(DatagramPacket(p.data, p.length, a)) } catch (_: Exception) {}
       }
     }
@@ -91,6 +92,27 @@ class SrtPacer(private val remote: InetSocketAddress) {
   }
 
   companion object {
+    /**
+     * 導播機回的 SRT 握手封包裡有「MTU」，RootEncoder 照它決定每個封包多大（預設 1500 → 一包 1316 位元組影像）。
+     * 1316 加上標頭是 1360 位元組，超過 Tailscale 的 1280：每包都要切成兩片，4G 上大封包常常整片不見，
+     * 重送也一樣大、一樣送不到，超過重送額度就整格畫面掉了 → 上面一條正常、下面拉成直條紋（電腦模擬重現）。
+     * 這裡把 MTU 改成 1200：每包 6 個 TS（1128 位元組影像），整個 IP 封包 1172 位元組，不用切片。
+     * 握手封包沒有加密，也沒有檢查碼，改這個欄位不影響加密。
+     */
+    const val SAFE_MTU = 1200
+
+    /** SRT 控制封包類型 0（握手）：CIF 的第 4 個欄位（第 28 位元組起）是 MTU，大於 SAFE_MTU 就改小 */
+    fun limitHandshakeMtu(b: ByteArray, len: Int): Boolean {
+      if (len < 32 || (b[0].toInt() and 0x80) == 0) return false
+      val type = ((b[0].toInt() and 0x7f) shl 8) or (b[1].toInt() and 0xff)
+      if (type != 0) return false
+      val mtu = ((b[28].toInt() and 0xff) shl 24) or ((b[29].toInt() and 0xff) shl 16) or
+        ((b[30].toInt() and 0xff) shl 8) or (b[31].toInt() and 0xff)
+      if (mtu <= SAFE_MTU) return false
+      b[28] = 0; b[29] = 0; b[30] = (SAFE_MTU shr 8).toByte(); b[31] = SAFE_MTU.toByte()
+      return true
+    }
+
     val LOCALHOST: InetAddress = InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
 
     /** 最多排 4096 個（約 5 MB，2.5 Mbps 約 16 秒）；超過代表網路長時間跟不上，交給自動降畫質 */
