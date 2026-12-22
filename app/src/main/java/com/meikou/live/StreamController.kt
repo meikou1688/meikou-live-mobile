@@ -424,7 +424,7 @@ class StreamController(private val app: Context) {
       pacer?.let {
         it.setVideoBitrate(ctl.bitrate)
         srtPacer = it
-        srtUrl = srtReplaceHostPort(srtUrl, "127.0.0.1", it.localPort)
+        srtUrl = srtReplaceHostPort(srtUrl, it.localHost, it.localPort)
       }
     }
     startSlot(KEY_CAMERA, cameraLink.name, srtUrl)

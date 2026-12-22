@@ -21,8 +21,10 @@ android {
     applicationId = "com.meikou.live"
     minSdk = 24
     targetSdk = 36
-    versionCode = 30
-    versionName = "0.8.4"
+    versionCode = 31
+    versionName = "0.8.5"
+    // 在 Android 模擬器上跑的測試（app/src/androidTest）：電腦上的 Java 測不到 Android 自己的網路行為
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
   signingConfigs {
@@ -82,4 +84,6 @@ dependencies {
 
   testImplementation("junit:junit:4.13.2")
   testImplementation("org.json:json:20250517")
+  androidTestImplementation("androidx.test:runner:1.7.0")
+  androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
