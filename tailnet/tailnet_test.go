@@ -160,6 +160,24 @@ func TestForwardToStudio(t *testing.T) {
 	}
 	t.Log("SRT（UDP）OK")
 
+	// 連線方式：測試裡兩個節點在同一台機器，有通過封包後應該是直連或中繼其中一種，不能出錯
+	var direct bool
+	var addr, relay string
+	for i := 0; i < 30; i++ {
+		direct, addr, relay, err = peerPath(sip.String())
+		if err == nil && (direct || relay != "") {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("peerPath: %v", err)
+	}
+	t.Logf("連線方式：direct=%v addr=%s relay=%s", direct, addr, relay)
+	if _, _, _, err := peerPath("100.100.100.100"); err == nil {
+		t.Fatal("不在 tailnet 的位址要回報錯誤")
+	}
+
 	Stop()
 	if State() != "Off" {
 		t.Fatalf("Stop 之後 state = %s", State())

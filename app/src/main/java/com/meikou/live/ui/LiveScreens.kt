@@ -63,6 +63,7 @@ import com.meikou.live.R
 import com.meikou.live.SlotState
 import com.meikou.live.SlotStatus
 import com.meikou.live.StreamController
+import com.meikou.live.LossRateController
 import com.meikou.live.StudioCam
 import com.meikou.live.StudioInfo
 import com.meikou.live.StudioLink
@@ -230,7 +231,7 @@ private fun NetworkPill(c: StreamController) {
     c.link != LinkState.LIVE -> "等待連線"
     c.networkOk -> "網路良好 · %.1f Mbps".format(mbps)
     else -> "網路不穩 · %.1f Mbps".format(mbps)
-  }
+  } + (c.linkHealth?.let { h -> " · 掉包 %.1f%% · %d ms".format(h.lossPercent, h.rttMs) + (h.path?.let { " · $it" } ?: "") } ?: "")
   Pill(text, icon = R.drawable.ic_signal, color = if (c.networkOk || c.link != LinkState.LIVE) C.Text else Amber)
 }
 
@@ -517,6 +518,13 @@ fun CameraLinkSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit
           color = C.Muted, fontSize = 12.sp,
         )
         c.studio.tallyError?.let { Text(it, color = Amber, fontSize = 12.sp) }
+        // 4G／5G 連線狀況：截圖給我們就知道是頻寬、掉包還是中繼的問題
+        c.linkHealth?.let { h ->
+          Text(
+            h.text, color = if (h.lossPercent >= LossRateController.BAD_LOSS) Amber else C.Muted,
+            fontSize = 12.sp, lineHeight = 17.sp,
+          )
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
           Text("SRT · ${c.quality.summary}", color = C.Muted, fontSize = 12.sp)
           GhostButton("中斷連線", onEnd)

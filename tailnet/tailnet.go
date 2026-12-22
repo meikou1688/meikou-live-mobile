@@ -358,3 +358,34 @@ func serveUDP(s *tsnet.Server, pc net.PacketConn, remote string) {
 
 // udpQueueLen：每條連線最多排隊的封包數（一個約 1.3 KB，2048 個約 2.7 MB，1080p 約 4 秒）
 const udpQueueLen = 2048
+
+// peerPath（不匯出：gomobile 不支援多個回傳值，APP 經 /path 查詢）回報到導播機（Tailscale IP）的連線方式：direct＝直接連線（addr 是對方實際位址），
+// 否則經 Tailscale 中繼伺服器（relay 是中繼站代號，例如 tok、hkg）。中繼比直連慢、頻寬也比較小。
+func peerPath(ip string) (direct bool, addr, relay string, err error) {
+	s := current()
+	if s == nil {
+		return false, "", "", errors.New("內建 Tailscale 沒有啟動")
+	}
+	target, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false, "", "", err
+	}
+	lc, err := s.LocalClient()
+	if err != nil {
+		return false, "", "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	st, err := lc.Status(ctx)
+	if err != nil {
+		return false, "", "", err
+	}
+	for _, p := range st.Peer {
+		for _, a := range p.TailscaleIPs {
+			if a == target {
+				return p.CurAddr != "", p.CurAddr, p.Relay, nil
+			}
+		}
+	}
+	return false, "", "", errors.New("tailnet 裡找不到這台導播機")
+}

@@ -1,0 +1,96 @@
+package com.meikou.live
+
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.SocketAddress
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.LockSupport
+import kotlin.concurrent.thread
+
+/**
+ * 把手機送給遠端導播機的 SRT 封包「平均排開」再送出去。
+ *
+ * 實測（真的 H.264 影片、SRT）：每次關鍵畫面，編碼器會一口氣送出上百個封包，
+ * 4G／5G 或 Tailscale 中繼的緩衝一滿就整批丟掉，電腦上每一格畫面只剩前段，下面全是拉長的色條。
+ * 就算網路頻寬比畫質高（8 Mbps 送 4.5 Mbps）也一樣；把封包用畫質 2 倍的速度排開送，同樣的網路就完全正常。
+ * （1.5 倍不夠：再遇到 2% 隨機掉包時，重送的封包排在後面來不及，畫面一樣會壞；2 倍實測 0 錯誤。）
+ *
+ * 用法：start(導播機位址, 埠) 會在手機本機 127.0.0.1 開一個埠，SRT 改送到這個埠；
+ * 回程（導播機的確認、重送要求）原路送回 SRT。rateBytesPerSecond 跟著目前畫質調整。
+ */
+class SrtPacer(private val remote: InetSocketAddress) {
+  private val local = DatagramSocket(InetSocketAddress(InetAddress.getLoopbackAddress(), 0)).apply {
+    runCatching { receiveBufferSize = 4 shl 20 }
+  }
+  private val out = DatagramSocket().apply {
+    runCatching { sendBufferSize = 1 shl 20 }
+    runCatching { receiveBufferSize = 1 shl 20 }
+    connect(remote)
+  }
+  private val queue = ArrayBlockingQueue<ByteArray>(QUEUE)
+  @Volatile private var app: SocketAddress? = null
+  @Volatile private var running = true
+
+  /** 送出速度（位元組／秒） */
+  @Volatile var rateBytesPerSecond: Long = 1_000_000L / 8
+  /** 排不進佇列而丟掉的封包數（網路長時間比畫質慢才會發生） */
+  @Volatile var dropped = 0L; private set
+
+  val localPort: Int get() = local.localPort
+
+  fun start(): SrtPacer {
+    thread(name = "srt-pacer-in", isDaemon = true) {
+      val buf = ByteArray(2048)
+      while (running) {
+        val p = DatagramPacket(buf, buf.size)
+        try { local.receive(p) } catch (_: Exception) { break }
+        app = p.socketAddress
+        if (!queue.offer(p.data.copyOf(p.length))) dropped++
+      }
+    }
+    thread(name = "srt-pacer-out", isDaemon = true) {
+      var next = System.nanoTime()
+      while (running) {
+        val pkt = try { queue.poll(200, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { break } ?: continue
+        val now = System.nanoTime()
+        if (next < now - MAX_CREDIT_NS) next = now - MAX_CREDIT_NS // 閒置太久不要攢太多額度一次爆出去
+        if (next > now) LockSupport.parkNanos(next - now)
+        try { out.send(DatagramPacket(pkt, pkt.size)) } catch (_: Exception) { if (!running) break }
+        next += pkt.size * 1_000_000_000L / rateBytesPerSecond.coerceAtLeast(MIN_RATE)
+      }
+    }
+    thread(name = "srt-pacer-back", isDaemon = true) {
+      val buf = ByteArray(2048)
+      while (running) {
+        val p = DatagramPacket(buf, buf.size)
+        try { out.receive(p) } catch (_: Exception) { if (!running) break else continue }
+        val a = app ?: continue
+        try { local.send(DatagramPacket(p.data, p.length, a)) } catch (_: Exception) {}
+      }
+    }
+    return this
+  }
+
+  /** 依目前的影像位元率設定送出速度：2 倍（給重送與關鍵畫面的空間）＋聲音 */
+  fun setVideoBitrate(bps: Int) {
+    rateBytesPerSecond = (bps * 2L + 200_000L) / 8
+  }
+
+  fun stop() {
+    running = false
+    local.close()
+    out.close()
+    queue.clear()
+  }
+
+  companion object {
+    /** 最多排 4096 個（約 5 MB，2.5 Mbps 約 16 秒）；超過代表網路長時間跟不上，交給自動降畫質 */
+    const val QUEUE = 4096
+    const val MIN_RATE = 1_000_000L / 8
+    /** 最多累積 20 毫秒的額度 */
+    const val MAX_CREDIT_NS = 20_000_000L
+  }
+}

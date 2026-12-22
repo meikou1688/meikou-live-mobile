@@ -137,6 +137,13 @@ class StreamController(private val app: Context) {
   var recSeconds by mutableStateOf(0L); private set
   var bitrateKbps by mutableStateOf(0L); private set
   var networkOk by mutableStateOf(true); private set
+  /** 導播機攝影機模式走 4G／5G 時的連線狀況（延遲、掉包、直連或中繼）；區網時是 null */
+  var linkHealth by mutableStateOf<LinkHealth?>(null); private set
+  private var remoteCtl: LossRateController? = null
+  private var srtPacer: SrtPacer? = null
+  private var remoteHost: String? = null
+  @Volatile private var remotePath: String? = null
+  private var lastPathCheck = 0L
   var micMuted by mutableStateOf(false); private set
   var frontCamera by mutableStateOf(false); private set
   var aeAfLocked by mutableStateOf(false); private set
@@ -391,14 +398,34 @@ class StreamController(private val app: Context) {
     if (!beginSession(Target.CAMERA, cameraLink.name)) return
     val streamId = cameraLink.camId.ifBlank { cameraLink.name }.ifBlank { "meikou" }
     var srtUrl = srtWithStreamId(url, streamId, cameraLink.passphrase)
-    // 不在同一個區網（4G／5G 走 Tailscale 或外網）：加大 SRT 緩衝，晚到的封包才補得回來，不會變雪花
+    // 不在同一個區網（4G／5G 走 Tailscale 或外網）：加大 SRT 緩衝，晚到的封包才補得回來；
+    // 畫質依導播機回報的掉包自動調整（從 2.5 Mbps 起跳），見 LossRateController
     srtHostPort(srtUrl)?.let { (h, _) ->
-      if (StudioLink.hostKind(h) != HostKind.LAN) srtUrl = srtWithLatency(srtUrl, SRT_REMOTE_LATENCY_MS)
+      if (StudioLink.hostKind(h) != HostKind.LAN) {
+        srtUrl = srtWithLatency(srtUrl, SRT_REMOTE_LATENCY_MS)
+        remoteCtl = LossRateController(quality.maxVideoBitrate, LossRateController.remoteStart(quality.maxVideoBitrate))
+        remoteHost = h
+      }
     }
     // 導播機是 Tailscale 位址、內建 Tailscale 已連上：SRT 改走手機本機的轉送埠
     srtHostPort(srtUrl)?.let { (h, p) ->
       val (rh, rp) = BuiltinTailscale.route(h, p, udp = true)
       if (rh != h || rp != p) srtUrl = srtReplaceHostPort(srtUrl, rh, rp)
+    }
+    // 遠端：封包先經 SrtPacer 平均排開再送（關鍵畫面一次上百個封包會被手機網路整批丟掉）
+    val ctl = remoteCtl
+    if (ctl != null) srtHostPort(srtUrl)?.let { (h, p) ->
+      var pacer: SrtPacer? = null
+      // 建 socket 可能要查網域名稱，Android 不准在主執行緒做
+      val t = kotlin.concurrent.thread(name = "srt-pacer-init") {
+        pacer = runCatching { SrtPacer(java.net.InetSocketAddress(h, p)).start() }.getOrNull()
+      }
+      t.join(3000)
+      pacer?.let {
+        it.setVideoBitrate(ctl.bitrate)
+        srtPacer = it
+        srtUrl = srtReplaceHostPort(srtUrl, "127.0.0.1", it.localPort)
+      }
     }
     startSlot(KEY_CAMERA, cameraLink.name, srtUrl)
     if (cameraLink.hasTally) studio.startTally(cameraLink, android.os.Build.MODEL ?: "Android")
@@ -418,6 +445,11 @@ class StreamController(private val app: Context) {
     active.clear()
     lastReports.clear()
     bitrateAdapter.reset()
+    remoteCtl = null
+    srtPacer?.stop(); srtPacer = null
+    remoteHost = null
+    remotePath = null
+    linkHealth = null
     fps = 0
     syncService()
     return true
@@ -444,6 +476,9 @@ class StreamController(private val app: Context) {
     if (stream.isStreaming) stream.stopStream()
     active.clear()
     lastReports.clear()
+    srtPacer?.stop(); srtPacer = null
+    remoteCtl = null
+    linkHealth = null
     slots = emptyMap()
     link = LinkState.IDLE
     target = Target.NONE
@@ -535,6 +570,11 @@ class StreamController(private val app: Context) {
   private fun onSlotStats(route: Route, report: StreamingStatsReport) {
     if (route !in active) return
     lastReports[route] = report
+    val ctl = remoteCtl
+    if (ctl != null && route == srtRoutes[1]) {
+      onRemoteStats(route, report, ctl)
+      return
+    }
     updateSlot(route) {
       it.copy(kbps = report.smoothedBitrate / 1000, networkOk = report.throughput != Throughput.INSUFFICIENT)
     }
@@ -550,6 +590,34 @@ class StreamController(private val app: Context) {
     bitrateAdapter.onStreamingStats(combined)
     bitrateKbps = combined.smoothedBitrate / 1000
     networkOk = combined.throughput != Throughput.INSUFFICIENT
+  }
+
+  /** 遠端導播機（4G／5G）：看 SRT 掉包調整畫質，並更新畫面上的連線狀況 */
+  private fun onRemoteStats(route: Route, report: StreamingStatsReport, ctl: LossRateController) {
+    val client = stream.getStreamClient(route.type, route.index) as? SrtStreamClient
+    val lost = client?.getPacketsLost()?.toLong() ?: 0L
+    val sent = report.totalBytesOut / SRT_PAYLOAD_BYTES
+    val first = linkHealth == null
+    ctl.onSecond(sent, lost)?.let { stream.setVideoBitrateOnFly(it); srtPacer?.setVideoBitrate(it) }
+    if (first) stream.setVideoBitrateOnFly(ctl.bitrate) // 一連上就先降到遠端起跳的畫質
+    val bad = ctl.lossPercent >= LossRateController.BAD_LOSS
+    updateSlot(route) { it.copy(kbps = report.smoothedBitrate / 1000, networkOk = !bad) }
+    bitrateKbps = report.smoothedBitrate / 1000
+    networkOk = !bad
+    linkHealth = LinkHealth(
+      rttMs = (client?.getRtt() ?: 0) / 1000,
+      lossPercent = ctl.lossPercent,
+      kbps = report.smoothedBitrate / 1000,
+      targetKbps = ctl.bitrate / 1000,
+      path = remotePath,
+    )
+    // 每 5 秒問一次內建 Tailscale：直連還是經中繼
+    val host = remoteHost
+    val now = SystemClock.elapsedRealtime()
+    if (host != null && StudioLink.hostKind(host) == HostKind.TAILSCALE && now - lastPathCheck > 5000) {
+      lastPathCheck = now
+      kotlin.concurrent.thread(name = "tailnet-path", isDaemon = true) { remotePath = BuiltinTailscale.pathText(host) }
+    }
   }
 
   // ---------- 錄影 ----------
@@ -1671,6 +1739,8 @@ class StreamController(private val app: Context) {
 
   companion object {
     const val KEY_CAMERA = "CAMERA"
+    /** RootEncoder 每個 SRT 資料封包裝 7 個 MPEG-TS 封包（7 × 188） */
+    const val SRT_PAYLOAD_BYTES = 1316L
   }
 }
 
