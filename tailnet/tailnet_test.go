@@ -164,17 +164,17 @@ func TestForwardToStudio(t *testing.T) {
 	var direct bool
 	var addr, relay string
 	for i := 0; i < 30; i++ {
-		direct, addr, relay, err = Path(sip.String())
+		direct, addr, relay, err = peerPath(sip.String())
 		if err == nil && (direct || relay != "") {
 			break
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 	if err != nil {
-		t.Fatalf("Path: %v", err)
+		t.Fatalf("peerPath: %v", err)
 	}
 	t.Logf("連線方式：direct=%v addr=%s relay=%s", direct, addr, relay)
-	if _, _, _, err := Path("100.100.100.100"); err == nil {
+	if _, _, _, err := peerPath("100.100.100.100"); err == nil {
 		t.Fatal("不在 tailnet 的位址要回報錯誤")
 	}
 

@@ -114,7 +114,7 @@ func controlHandler(token string) http.Handler {
 		reply(w, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/path", func(w http.ResponseWriter, r *http.Request) {
-		direct, addr, relay, err := Path(r.URL.Query().Get("ip"))
+		direct, addr, relay, err := peerPath(r.URL.Query().Get("ip"))
 		if err != nil {
 			reply(w, map[string]any{"error": err.Error()})
 			return
