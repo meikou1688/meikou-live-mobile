@@ -242,6 +242,14 @@ object BuiltinTailscale {
     return if (local > 0) "127.0.0.1" to local else host to port
   }
 
+  /** 到導播機的連線方式（畫面顯示用）："直連"、"經中繼 tok"；查不到回傳 null。要在背景執行緒呼叫 */
+  fun pathText(ip: String): String? {
+    if (!running) return null
+    val r = call("/path?ip=" + URLEncoder.encode(ip, "UTF-8")) ?: return null
+    if (r.has("error")) return null
+    return if (r.optBoolean("direct")) "直連" else "經中繼 " + r.optString("relay").ifBlank { "伺服器" }
+  }
+
   /** 經內建 Tailscale 試連導播機的 TCP 埠；連得上回傳 null，否則回傳原因 */
   fun probe(host: String, port: Int, timeoutMs: Int): String? {
     val remote = URLEncoder.encode("$host:$port", "UTF-8")
