@@ -233,6 +233,9 @@ func forward(proto, remote string) (int64, error) {
 		if err != nil {
 			return 0, err
 		}
+		if uc, ok := pc.(*net.UDPConn); ok {
+			_ = uc.SetReadBuffer(8 << 20) // 系統上限較低時會自動用上限
+		}
 		forwards[key] = pc
 		ports[key] = pc.LocalAddr().(*net.UDPAddr).Port
 		go serveUDP(s, pc, remote)
@@ -272,14 +275,22 @@ func closeWrite(c net.Conn) {
 
 const udpIdle = 60 * time.Second
 
-// serveUDP：APP 每個本機 UDP 來源（SRT socket）各開一條 tailnet UDP 連線，回程原路送回
+// serveUDP：APP 每個本機 UDP 來源（SRT socket）各開一條 tailnet UDP 連線，回程原路送回。
+//
+// 送往 tailnet 不在讀取迴圈裡直接寫：加密送進 tailnet 比較慢，SRT 送關鍵畫格時一次上百個封包，
+// 本機 socket 的緩衝會滿、封包被系統丟掉（電腦上的畫面變雪花）。所以讀到就排進佇列，由另一個 goroutine 送。
 func serveUDP(s *tsnet.Server, pc net.PacketConn, remote string) {
+	type session struct {
+		c    net.Conn
+		q    chan []byte
+		done chan struct{}
+	}
 	var smu sync.Mutex
-	sessions := map[string]net.Conn{}
+	sessions := map[string]*session{}
 	defer func() {
 		smu.Lock()
-		for _, c := range sessions {
-			_ = c.Close()
+		for _, ss := range sessions {
+			_ = ss.c.Close()
 		}
 		smu.Unlock()
 	}()
@@ -291,21 +302,34 @@ func serveUDP(s *tsnet.Server, pc net.PacketConn, remote string) {
 		}
 		key := from.String()
 		smu.Lock()
-		c := sessions[key]
-		if c == nil {
+		ss := sessions[key]
+		if ss == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			c, err = s.Dial(ctx, "udp", remote)
+			c, err := s.Dial(ctx, "udp", remote)
 			cancel()
 			if err != nil {
 				smu.Unlock()
 				continue
 			}
-			sessions[key] = c
-			go func(c net.Conn, from net.Addr, key string) {
+			ss = &session{c: c, q: make(chan []byte, udpQueueLen), done: make(chan struct{})}
+			sessions[key] = ss
+			// 送：佇列 → tailnet
+			go func(ss *session) {
+				for {
+					select {
+					case pkt := <-ss.q:
+						_, _ = ss.c.Write(pkt)
+					case <-ss.done:
+						return
+					}
+				}
+			}(ss)
+			// 收：tailnet → APP
+			go func(ss *session, from net.Addr, key string) {
 				rb := make([]byte, 64*1024)
 				for {
-					_ = c.SetReadDeadline(time.Now().Add(udpIdle))
-					m, err := c.Read(rb)
+					_ = ss.c.SetReadDeadline(time.Now().Add(udpIdle))
+					m, err := ss.c.Read(rb)
 					if err != nil {
 						break
 					}
@@ -314,14 +338,23 @@ func serveUDP(s *tsnet.Server, pc net.PacketConn, remote string) {
 					}
 				}
 				smu.Lock()
-				if sessions[key] == c {
+				if sessions[key] == ss {
 					delete(sessions, key)
 				}
 				smu.Unlock()
-				_ = c.Close()
-			}(c, from, key)
+				close(ss.done)
+				_ = ss.c.Close()
+			}(ss, from, key)
 		}
 		smu.Unlock()
-		_, _ = c.Write(buf[:n])
+		pkt := make([]byte, n)
+		copy(pkt, buf[:n])
+		select {
+		case ss.q <- pkt:
+		default: // 佇列滿：網路真的跟不上，丟掉讓 SRT 重送（手機端會降低位元率）
+		}
 	}
 }
+
+// udpQueueLen：每條連線最多排隊的封包數（一個約 1.3 KB，2048 個約 2.7 MB，1080p 約 4 秒）
+const udpQueueLen = 2048
