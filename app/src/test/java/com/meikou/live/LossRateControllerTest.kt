@@ -34,6 +34,35 @@ class LossRateControllerTest {
   }
 
   @Test
+  fun fewPacketsLostDoNotDrop() {
+    // 0.9 Mbps 一秒只有約 80 個封包：偶爾掉 2 個（2.5%）不能降畫質
+    val c = LossRateController(4_500_000, 2_500_000)
+    var sent = 0L
+    var lost = 0L
+    c.onSecond(sent, lost)
+    repeat(30) { i ->
+      sent += 40; if (i % 3 == 0) lost += 2
+      assertNull("第 $i 秒不該降", c.onSecond(sent, lost)?.takeIf { it < 2_500_000 })
+    }
+  }
+
+  @Test
+  fun lossIsAveragedOverThreeSeconds() {
+    val c = LossRateController(4_500_000, 2_500_000)
+    c.onSecond(0, 0)
+    c.onSecond(100, 0)
+    c.onSecond(200, 0)
+    c.onSecond(300, 6) // 最近 3 秒 300 個掉 6 個
+    assertEquals(2f, c.lossPercent, 0.01f)
+  }
+
+  @Test
+  fun shortText() {
+    assertEquals("直連 · 掉包 0.5% · 延遲 85 ms", LinkHealth(85, 0.5f, 1800, 2500, "直連").short)
+    assertEquals("掉包 3.0% · 延遲 120 ms", LinkHealth(120, 3f, 900, 1000, null).short)
+  }
+
+  @Test
   fun neverBelowFloorOrAboveMax() {
     val c = LossRateController(4_500_000, 2_500_000, floor = 400_000)
     var sent = 0L
