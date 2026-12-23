@@ -160,7 +160,7 @@ class StreamController(private val app: Context) {
   private data class Route(val type: MultiType, val index: Int)
 
   private inner class RouteChecker(val route: Route) : ConnectChecker {
-    override fun onConnectionStarted(url: String) {}
+    override fun onConnectionStarted(url: String) = main.post { gates[route]?.onStarted() }.let {}
     override fun onConnectionSuccess() = main.post { onSlotConnected(route) }.let {}
     override fun onConnectionFailed(reason: String) = main.post { onSlotFailed(route, reason) }.let {}
     override fun onNewBitrate(bitrate: Long) {}
@@ -186,6 +186,9 @@ class StreamController(private val app: Context) {
   /** 使用中的線路 → 目的地 key */
   private val active = LinkedHashMap<Route, String>()
   private val lastReports = HashMap<Route, StreamingStatsReport>()
+  /** 每條線路的重試狀態與「送不出去」偵測，見 ReconnectPolicy.kt */
+  private val gates = HashMap<Route, RetryGate>()
+  private val stalls = HashMap<Route, StallDetector>()
 
   private fun routeFor(key: String, url: String): Route {
     val srt = url.startsWith("srt://", ignoreCase = true)
@@ -447,6 +450,8 @@ class StreamController(private val app: Context) {
     slots = emptyMap()
     active.clear()
     lastReports.clear()
+    gates.clear()
+    stalls.clear()
     bitrateAdapter.reset()
     remoteCtl = null
     srtPacer?.stop(); srtPacer = null
@@ -461,9 +466,13 @@ class StreamController(private val app: Context) {
   private fun startSlot(key: String, label: String, url: String) {
     val route = routeFor(key, url)
     active[route] = key
+    gates[route] = RetryGate()
+    stalls[route] = StallDetector()
     slots = slots + (key to SlotStatus(label, SlotState.CONNECTING))
     val client = stream.getStreamClient(route.type, route.index)
-    client.setReTries(10)
+    client.setReTries(ReconnectPolicy.RETRIES_BEFORE_LIVE)
+    // SRT 走 UDP：網路整個不通時不會有錯誤，太久沒收到回應就當作斷線重連
+    (client as? SrtStreamClient)?.setServerSilenceTimeout(ReconnectPolicy.SRT_SILENCE_MS)
     // 先清掉上一次的加密設定；這次的密碼由網址的 passphrase 帶入（RootEncoder 會自己讀）
     (client as? SrtStreamClient)?.setPassphrase("0000000000", EncryptionType.NONE)
     stream.startStream(route.type, route.index, if (route.type == MultiType.SRT) srtWithStreamId(url) else url)
@@ -479,6 +488,8 @@ class StreamController(private val app: Context) {
     if (stream.isStreaming) stream.stopStream()
     active.clear()
     lastReports.clear()
+    gates.clear()
+    stalls.clear()
     srtPacer?.stop(); srtPacer = null
     remoteCtl = null
     linkHealth = null
@@ -539,6 +550,11 @@ class StreamController(private val app: Context) {
   private fun onSlotConnected(route: Route) {
     if (route !in active) return
     if (liveStartAt == 0L) liveStartAt = SystemClock.elapsedRealtime()
+    gates[route]?.onConnected()
+    stalls[route]?.reset()
+    // 這場已經連上過：之後斷線就一直重試，不會因為一兩分鐘沒網路就整場結束
+    stream.getStreamClient(route.type, route.index).setReTries(ReconnectPolicy.RETRIES_AFTER_LIVE)
+    stream.requestKeyframe() // 接回來馬上有畫面，不用等下一個關鍵畫面
     updateSlot(route) { it.copy(state = SlotState.LIVE) }
     tick()
   }
@@ -546,7 +562,9 @@ class StreamController(private val app: Context) {
   private fun onSlotFailed(route: Route, reason: String) {
     val key = active[route] ?: return
     val label = slots[key]?.label ?: key
-    if (stream.getStreamClient(route.type, route.index).reTry(5000, reason, null)) {
+    // 斷一次線會收到兩次失敗，第二次不要再排一條重連
+    val delay = gates.getOrPut(route) { RetryGate() }.onFailed() ?: return
+    if (stream.getStreamClient(route.type, route.index).reTry(delay, reason, null)) {
       updateSlot(route) { it.copy(state = SlotState.RETRYING, kbps = 0) }
       message = "$label 連線中斷，正在重新連線…"
     } else {
@@ -573,6 +591,11 @@ class StreamController(private val app: Context) {
   private fun onSlotStats(route: Route, report: StreamingStatsReport) {
     if (route !in active) return
     lastReports[route] = report
+    if (route.type == MultiType.RTMP && slots[active[route]]?.state == SlotState.LIVE &&
+      stalls[route]?.onSecond(report.totalBytesOut) == true) {
+      onSlotFailed(route, "網路中斷，送不出去")
+      return
+    }
     val ctl = remoteCtl
     if (ctl != null && route == srtRoutes[1]) {
       onRemoteStats(route, report, ctl)

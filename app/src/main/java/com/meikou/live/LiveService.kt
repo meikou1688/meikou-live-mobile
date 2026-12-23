@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -20,6 +21,23 @@ import androidx.core.content.ContextCompat
 class LiveService : Service() {
 
   override fun onBind(intent: Intent?): IBinder? = null
+
+  /** 關螢幕後讓處理器繼續運作，送出、重新連線的計時才不會被系統暫停；服務結束就放掉 */
+  private var wake: PowerManager.WakeLock? = null
+
+  override fun onCreate() {
+    super.onCreate()
+    wake = runCatching {
+      getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MeikouLive:stream")
+        .apply { setReferenceCounted(false); acquire(MAX_LIVE_MS) }
+    }.getOrNull()
+  }
+
+  override fun onDestroy() {
+    runCatching { wake?.release() }
+    wake = null
+    super.onDestroy()
+  }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val text = intent?.getStringExtra(EXTRA_TEXT) ?: "直播中"
@@ -36,6 +54,8 @@ class LiveService : Service() {
     private const val CHANNEL = "live"
     private const val NOTIFY_ID = 1688
     private const val EXTRA_TEXT = "text"
+    /** 保險上限：一場最長 12 小時，萬一沒正常結束也不會一直耗電 */
+    private const val MAX_LIVE_MS = 12 * 60 * 60 * 1000L
 
     fun start(context: Context, text: String) {
       runCatching {
