@@ -21,6 +21,11 @@ class QuietModeDeviceTest {
   private fun shell(cmd: String) =
     ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(cmd)).use { it.readBytes().decodeToString() }
 
+  /** SCREEN_ON／SCREEN_OFF 已被 Android 9 的 PEEK 等新項目取代，系統會自己依新項目重算，不是使用者的設定 */
+  @Suppress("DEPRECATION")
+  private fun effects(p: NotificationManager.Policy) = p.suppressedVisualEffects and
+    (NotificationManager.Policy.SUPPRESSED_EFFECT_SCREEN_ON or NotificationManager.Policy.SUPPRESSED_EFFECT_SCREEN_OFF).inv()
+
   private fun waitFilter(want: Int) {
     val end = System.currentTimeMillis() + 5000
     while (nm.currentInterruptionFilter != want && System.currentTimeMillis() < end) Thread.sleep(50)
@@ -47,7 +52,10 @@ class QuietModeDeviceTest {
     waitFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
     val after = nm.notificationPolicy
     assertEquals(before.priorityCategories, after.priorityCategories)
-    assertEquals(before.suppressedVisualEffects, after.suppressedVisualEffects)
+    assertEquals(before.priorityCallSenders, after.priorityCallSenders)
+    assertEquals(before.priorityMessageSenders, after.priorityMessageSenders)
+    assertEquals(before.priorityConversationSenders, after.priorityConversationSenders)
+    assertEquals(effects(before), effects(after))
   }
 
   @Test fun usersOwnQuietModeIsLeftAlone() {

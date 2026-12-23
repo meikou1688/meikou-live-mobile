@@ -50,7 +50,8 @@ class QuietMode(private val app: Context) {
       prefs.edit().putBoolean(ON, true)
         .putInt(CATEGORIES, old.priorityCategories).putInt(CALLS, old.priorityCallSenders)
         .putInt(MESSAGES, old.priorityMessageSenders)
-        .putInt(EFFECTS, if (Build.VERSION.SDK_INT >= 28) old.suppressedVisualEffects else 0).commit()
+        .putInt(EFFECTS, if (Build.VERSION.SDK_INT >= 28) old.suppressedVisualEffects else 0)
+        .putInt(CONVERSATIONS, if (Build.VERSION.SDK_INT >= 30) old.priorityConversationSenders else 0).commit()
       nm.notificationPolicy = livePolicy()
       nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
     }
@@ -62,8 +63,12 @@ class QuietMode(private val app: Context) {
     runCatching {
       nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
       val c = prefs.getInt(CATEGORIES, 0); val k = prefs.getInt(CALLS, 0); val m = prefs.getInt(MESSAGES, 0)
-      nm.notificationPolicy = if (Build.VERSION.SDK_INT >= 28) NotificationManager.Policy(c, k, m, prefs.getInt(EFFECTS, 0))
-        else NotificationManager.Policy(c, k, m)
+      val effects = prefs.getInt(EFFECTS, 0)
+      nm.notificationPolicy = when {
+        Build.VERSION.SDK_INT >= 30 -> NotificationManager.Policy(c, k, m, effects, prefs.getInt(CONVERSATIONS, 0))
+        Build.VERSION.SDK_INT >= 28 -> NotificationManager.Policy(c, k, m, effects)
+        else -> NotificationManager.Policy(c, k, m)
+      }
     }.onSuccess { prefs.edit().clear().apply() }
   }
 
@@ -77,7 +82,7 @@ class QuietMode(private val app: Context) {
 
   private companion object {
     const val ON = "on"; const val CATEGORIES = "categories"; const val CALLS = "calls"
-    const val MESSAGES = "messages"; const val EFFECTS = "effects"
+    const val MESSAGES = "messages"; const val EFFECTS = "effects"; const val CONVERSATIONS = "conversations"
   }
 }
 
