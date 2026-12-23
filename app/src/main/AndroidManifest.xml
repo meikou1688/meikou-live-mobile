@@ -16,6 +16,14 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <!-- 軟體更新：下載新版後交給系統安裝程式（使用者按「安裝」才會裝） -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <!-- 直播中自動勿擾（使用者要在系統設定允許） -->
+  <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+  <!-- 直播中自動拒接電話（預設關，打開時才會要權限） -->
+  <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+  <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+  <uses-feature android:name="android.hardware.telephony" android:required="false" />
+  <!-- 背景直播不被省電機制停掉（使用者按了才會問） -->
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
   <uses-permission
     android:name="android.permission.WRITE_EXTERNAL_STORAGE"
     android:maxSdkVersion="28" />

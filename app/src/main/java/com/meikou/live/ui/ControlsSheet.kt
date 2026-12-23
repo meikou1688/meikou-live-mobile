@@ -1,5 +1,10 @@
 package com.meikou.live.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,11 +36,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meikou.live.CallDecliner
 import com.meikou.live.Controls
 import com.meikou.live.LayerKind
 import com.meikou.live.R
@@ -79,6 +86,8 @@ fun ControlsSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit, 
       Divider()
       ToggleLine("遙控器／音量鍵", "音量＋、藍牙自拍遙控器、Enter＝主按鈕（開始錄影／直播、停止錄影）；音量－＝麥克風靜音", k.remote) { set(k.copy(remote = it)) }
     }
+
+    LiveGuardCard(c, k, set)
 
     SectionLabel("相機")
     Card {
@@ -275,5 +284,49 @@ private fun UpdateSection(c: StreamController, k: com.meikou.live.Controls, set:
     Divider()
     ToggleLine("Wi‑Fi 下自動下載", "有新版時先在 Wi‑Fi 下載好；安裝還是要你按，直播中不會打擾", k.autoUpdateDownload) { set(k.copy(autoUpdateDownload = it)) }
     Hint("新版從 GitHub（meikou1688/meikou-live-mobile）下載，會核對檔案雜湊；系統也會確認是同一把金鑰簽的才讓你覆蓋安裝，設定都會保留。")
+  }
+}
+
+/** 直播不中斷：勿擾、拒接電話、背景執行 */
+@Composable
+private fun LiveGuardCard(c: StreamController, k: Controls, set: (Controls) -> Unit) {
+  val context = LocalContext.current
+  val checks = c.resumes // 從系統設定回來時重新檢查權限
+  val quietAllowed = remember(checks) { c.quiet.allowed }
+  val batteryOk = remember(checks) {
+    context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+  }
+  val callPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    if (c.callDecliner.allowed) set(c.controls.copy(declineCalls = true))
+    else c.message = "沒有允許電話權限，不能自動拒接"
+  }
+  fun open(vararg intents: Intent) {
+    if (intents.none { i -> runCatching { context.startActivity(i) }.isSuccess }) c.message = "這支手機打不開這個設定頁，請到系統設定裡找"
+  }
+
+  SectionLabel("直播不中斷")
+  Card {
+    ToggleLine("直播中自動勿擾", "來電、簡訊、通知不出聲也不跳出來，直播結束自動恢復", k.quietLive) { set(k.copy(quietLive = it)) }
+    if (k.quietLive && !quietAllowed) {
+      PrimaryButton("允許勿擾模式（只要一次）", { open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) },
+        Modifier.fillMaxWidth().padding(vertical = 8.dp), bg = C.Green, fg = Color.Black)
+    }
+    if (CallDecliner.supported) {
+      Divider()
+      ToggleLine("直播中自動拒接電話", "所有一般來電都會直接掛斷；LINE 等 APP 的通話不能代為拒接", k.declineCalls) {
+        if (it && !c.callDecliner.allowed) callPermission.launch(CallDecliner.PERMISSIONS) else set(k.copy(declineCalls = it))
+      }
+    }
+    Divider()
+    val app = Uri.fromParts("package", context.packageName, null)
+    if (batteryOk) Hint("背景執行：已允許，切到別的 APP 時系統不會因為省電停掉直播。")
+    else PrimaryButton("允許背景直播", {
+      open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app), Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }, Modifier.fillMaxWidth().padding(vertical = 8.dp), bg = C.Surface2, fg = C.Text)
+    if (Build.MANUFACTURER.equals("vivo", true) || Build.BRAND.equals("iqoo", true)) {
+      Hint("vivo 手機另外要到「設定 → 電池 → 背景耗電管理」，把 Meikou Live Mobile 設成允許（名稱會因系統版本不同）。")
+      PrimaryButton("打開這個 APP 的系統設定", { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)) },
+        Modifier.fillMaxWidth().padding(vertical = 8.dp), bg = C.Surface2, fg = C.Text)
+    }
   }
 }

@@ -1,0 +1,30 @@
+diff --git a/common/src/main/java/com/pedro/common/socket/java/TcpStreamSocketJava.kt b/common/src/main/java/com/pedro/common/socket/java/TcpStreamSocketJava.kt
+index e84e8ef..4b90d0c 100644
+--- a/common/src/main/java/com/pedro/common/socket/java/TcpStreamSocketJava.kt
++++ b/common/src/main/java/com/pedro/common/socket/java/TcpStreamSocketJava.kt
+@@ -48,6 +48,7 @@ class TcpStreamSocketJava(
+             if (remaining <= 0) break
+             val attemptTimeout = remaining / (addresses.size - index)
+             val socket = createSocket()
++            if (sendBufferBytes > 0) runCatching { socket.sendBufferSize = sendBufferBytes }
+             try {
+                 // Keeping the host name in the address keeps it for SNI and certificate checks.
+                 val endpoint = InetSocketAddress(InetAddress.getByAddress(host, address.address), port)
+@@ -61,6 +62,17 @@ class TcpStreamSocketJava(
+         throw lastError ?: IOException("Unable to connect to $host")
+     }
+ 
++    companion object {
++        /**
++         * Meikou: TCP send buffer for new connections, 0 = system default.
++         * The system default grows to several MB, so on a slow uplink many seconds of video
++         * wait there where the bitrate adapter can't see them.
++         */
++        @JvmField
++        @Volatile
++        var sendBufferBytes = 0
++    }
++
+     private fun createSocket(): Socket {
+         return if (secured) {
+             try {

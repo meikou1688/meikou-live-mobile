@@ -8,6 +8,8 @@ VER=$(grep -o 'pedroSG94:library:[0-9.]*' ../../app/build.gradle.kts | cut -d: -
 W=${WORK:-/tmp/srt-sim}
 mkdir -p "$W"
 [ -d "$W/rootencoder" ] || git clone -q --depth 1 --branch "$VER" https://github.com/pedroSG94/RootEncoder "$W/rootencoder"
+# 和 APP 一樣套上 Meikou 的修改
+git -C "$W/rootencoder" checkout -q . && git -C "$W/rootencoder" apply "$HERE"/../../scripts/rootencoder-patches/*.patch
 rm -rf "$W/harness" && cp -r harness "$W/harness"
 K="$W/harness/src/main/kotlin"
 cp -r "$W/rootencoder/srt/src/main/java/com" "$K/"
@@ -17,7 +19,8 @@ mkdir -p "$W/harness/src/main/java/com/pedro/common"
 mv "$K"/com/pedro/common/*.java "$W/harness/src/main/java/com/pedro/common/"
 rm "$K/com/pedro/common/FpsUtils.kt"
 # APP 自己的 SrtPacer、LossRateController、ReconnectPolicy 直接用 APP 的原始碼
-mkdir -p "$K/app" && cp ../../app/src/main/java/com/meikou/live/{SrtPacer.kt,LinkHealth.kt,ReconnectPolicy.kt} "$K/app/"
+mkdir -p "$K/app" && cp ../../app/src/main/java/com/meikou/live/{SrtPacer.kt,LinkHealth.kt,ReconnectPolicy.kt,PlatformRateController.kt} "$K/app/"
+mkdir -p "$K/com/pedro/library/util" && cp "$W"/rootencoder/library/src/main/java/com/pedro/library/util/QueueAwareBitrateAdapter.kt "$K/com/pedro/library/util/"
 python3 - "$K/com/pedro/common/Extensions.kt" <<'PY'
 import re, sys
 p = sys.argv[1]; s = open(p).read()
