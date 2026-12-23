@@ -741,6 +741,19 @@ object Widgets {
   }
 
   /**
+   * 聊天室多久要重畫一次。seen 是最近每則留言出現的時間（null＝還沒畫過）。
+   * 有留言正在滑入、淡出，或霓虹主題在呼吸時每 40 ms 一格；其他時候畫面不會變，200 ms 看一次有沒有新留言就好。
+   */
+  fun chatTickMs(spec: WidgetSpec, seen: List<Long?>, now: Long): Long {
+    val fast = WidgetType.CHAT.tickMs
+    val shown = seen.filter { it == null || spec.fadeSec <= 0 || now - it < spec.fadeSec * 1000L + 500 }
+    if (shown.isEmpty()) return 200L
+    if (spec.chatTheme == ChatTheme.NEON) return fast
+    val moving = shown.any { it == null || now - it < 500 || (spec.fadeSec > 0 && now - it > spec.fadeSec * 1000L - 200) }
+    return if (moving) fast else 200L
+  }
+
+  /**
    * 聊天室：照 PRISM 的四種主題。新留言從下面滑進來、舊的往上推；可設定幾秒後淡出。
    */
   private fun chat(spec: WidgetSpec, ctx: WidgetCtx, reuse: Bitmap?): Bitmap {

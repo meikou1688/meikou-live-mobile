@@ -31,7 +31,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/com/github/pedroSG94
-          key: rootencoder-2.8.2
+          key: rootencoder-2.8.2-${{ hashFiles('scripts/build-rootencoder.sh', 'scripts/rootencoder-patches/*.patch') }}
 
       - name: 編譯 RootEncoder
         run: bash scripts/build-rootencoder.sh

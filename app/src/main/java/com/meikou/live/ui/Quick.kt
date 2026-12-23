@@ -41,6 +41,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -53,6 +54,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -83,18 +88,15 @@ import kotlin.math.max
  */
 @Composable
 fun AudioMeter(c: StreamController, modifier: Modifier = Modifier) {
-  var l by remember { mutableFloatStateOf(0f) }
-  var r by remember { mutableFloatStateOf(0f) }
+  val l = remember { mutableFloatStateOf(0f) }
+  val r = remember { mutableFloatStateOf(0f) }
   LaunchedEffect(Unit) {
     while (true) {
-      kotlinx.coroutines.delay(40)
       val lv = c.levels
-      val fresh = SystemClock.elapsedRealtime() - lv.at < 400
-      val nl = if (fresh) Pcm.meter(lv.left) else 0f
-      val nr = if (fresh) Pcm.meter(lv.right) else 0f
-      // 上升立刻、下降慢慢掉，比較好讀
-      l = max(nl, l * 0.88f)
-      r = max(nr, r * 0.88f)
+      val fresh = levelsFresh(lv.at)
+      l.floatValue = meterStep(l.floatValue, if (fresh) Pcm.meter(lv.left) else 0f)
+      r.floatValue = meterStep(r.floatValue, if (fresh) Pcm.meter(lv.right) else 0f)
+      kotlinx.coroutines.delay(meterDelay(fresh, l.floatValue + r.floatValue))
     }
   }
   val muted = c.micMuted
@@ -108,18 +110,28 @@ fun AudioMeter(c: StreamController, modifier: Modifier = Modifier) {
   }
 }
 
+private fun levelsFresh(at: Long) = SystemClock.elapsedRealtime() - at < 400
+
+/** 上升立刻、下降慢慢掉，比較好讀；掉到看不見就歸零，畫面才會停止重畫 */
+internal fun meterStep(cur: Float, new: Float): Float = max(new, cur * 0.88f).let { if (it < 0.005f) 0f else it }
+
+/** 有聲音時一秒 25 格；沒在收音、也掉到底了就慢慢看 */
+internal fun meterDelay(fresh: Boolean, level: Float) = if (fresh || level > 0f) 40L else 250L
+
+private fun meterColor(v: Float) = when {
+  v > 0.93f -> C.Red
+  v > 0.78f -> Color(0xFFF2C14E)
+  else -> C.Green
+}
+
+/** 音量只在「畫」的時候讀，數值變動時只重畫這一小條，不用整排重新排版 */
 @Composable
-private fun MeterBar(v: Float, muted: Boolean) {
-  val col = when {
-    muted -> Color(0xFF6B7078)
-    v > 0.93f -> C.Red
-    v > 0.78f -> Color(0xFFF2C14E)
-    else -> C.Green
-  }
-  Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(1.5.dp)).background(Color(0x33FFFFFF)),
-    contentAlignment = Alignment.BottomCenter) {
-    Box(Modifier.fillMaxWidth().fillMaxHeight(if (muted) 0.08f else v.coerceIn(0.04f, 1f)).background(col))
-  }
+private fun MeterBar(level: FloatState, muted: Boolean) {
+  Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(1.5.dp)).background(Color(0x33FFFFFF)).drawBehind {
+    val v = level.floatValue
+    val h = size.height * (if (muted) 0.08f else v.coerceIn(0.04f, 1f))
+    drawRect(if (muted) Color(0xFF6B7078) else meterColor(v), topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
+  })
 }
 
 // ---------------- 直播狀態列 ----------------
@@ -182,20 +194,20 @@ private fun BatteryIcon(level: Int, charging: Boolean) {
 /** 橫的收音音量條 */
 @Composable
 private fun HMeter(c: StreamController) {
-  var v by remember { mutableFloatStateOf(0f) }
+  val v = remember { mutableFloatStateOf(0f) }
   LaunchedEffect(Unit) {
     while (true) {
-      kotlinx.coroutines.delay(40)
       val lv = c.levels
-      val fresh = SystemClock.elapsedRealtime() - lv.at < 400
-      val n = if (fresh) Pcm.meter(max(lv.left, lv.right)) else 0f
-      v = max(n, v * 0.88f)
+      val fresh = levelsFresh(lv.at)
+      v.floatValue = meterStep(v.floatValue, if (fresh) Pcm.meter(max(lv.left, lv.right)) else 0f)
+      kotlinx.coroutines.delay(meterDelay(fresh, v.floatValue))
     }
   }
-  Box(Modifier.size(44.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF))) {
-    Box(Modifier.fillMaxHeight().fillMaxWidth(if (c.micMuted) 0f else v.coerceIn(0f, 1f)).clip(RoundedCornerShape(3.dp))
-      .background(if (v > 0.93f) C.Red else if (v > 0.78f) Color(0xFFF2C14E) else C.Green))
-  }
+  val muted = c.micMuted
+  Box(Modifier.size(44.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF)).drawBehind {
+    val x = if (muted) 0f else v.floatValue.coerceIn(0f, 1f)
+    if (x > 0f) drawRoundRect(meterColor(x), size = Size(size.width * x, size.height), cornerRadius = CornerRadius(3.dp.toPx()))
+  })
 }
 
 // ---------------- 圖層快捷列 ----------------

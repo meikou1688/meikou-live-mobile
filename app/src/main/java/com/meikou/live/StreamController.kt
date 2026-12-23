@@ -290,6 +290,9 @@ class StreamController(private val app: Context) {
     stream.getGlInterface().setPreviewResolution(width, height)
   }
 
+  /** 螢幕變暗省電時不畫手機上的預覽；直播、錄影的畫面照常送出 */
+  fun setPreviewPaused(paused: Boolean) = stream.getGlInterface().setPreviewEnabled(!paused)
+
   fun detachPreview() {
     if (stream.isOnPreview) stream.stopPreview()
     surface = null
@@ -896,6 +899,7 @@ class StreamController(private val app: Context) {
   private val hideTokens = HashMap<String, Int>()
   private val doneHidden = HashSet<String>()
   private var tickerOn = false
+  private var tickerTask: Runnable? = null
 
   private val chatSeen = HashMap<String, Long>()
 
@@ -957,18 +961,23 @@ class StreamController(private val app: Context) {
   }
 
   private fun ensureWidgetTicker() {
-    if (tickerOn) return
     if (layers.none { needsTick(it) }) return
+    // 已經在跑：可能正在等一秒後的下一格（例如只有時鐘），新的小工具要馬上開始動
+    tickerTask?.let { if (tickerOn) { main.removeCallbacks(it); main.post(it); return } }
     tickerOn = true
-    main.post(object : Runnable {
+    val task = object : Runnable {
       override fun run() {
         val animated = layers.filter { needsTick(it) }
         if (animated.isEmpty()) { tickerOn = false; return }
+        var wait = 1000L
         val now = SystemClock.elapsedRealtime()
         for (l in animated) {
           val spec = l.widget ?: continue
-          val every = if (spec.type.tickMs > 0) spec.type.tickMs else 33L
-          if (now - (widgetLast[l.id] ?: 0L) < every) continue
+          val every = if (spec.type == WidgetType.CHAT) Widgets.chatTickMs(spec, chat.messages.takeLast(12).map { chatSeen[it.id] }, now)
+            else if (spec.type.tickMs > 0) spec.type.tickMs else 33L
+          val left = every - (now - (widgetLast[l.id] ?: 0L))
+          if (left > 0) { wait = minOf(wait, left); continue }
+          wait = minOf(wait, every)
           widgetLast[l.id] = now
           if (shownAt[l.id] == null) shownAt[l.id] = now
           val f = filters[l.id] as? ImageObjectFilterRender ?: continue
@@ -982,9 +991,13 @@ class StreamController(private val app: Context) {
           f.setImage(b)
           if (spec.hideWhenDone && Widgets.isDone(spec, ctx.elapsedMs) && doneHidden.add(l.id)) setLayerVisible(l.id, false)
         }
-        main.postDelayed(this, 33)
+        // 等到下一個小工具該更新時再醒來：只有時鐘時一秒一次，不用一秒醒 30 次
+        main.removeCallbacks(this) // 上面隱藏圖層時可能已經排了一次，不要變成兩條
+        main.postDelayed(this, wait.coerceAtLeast(16L))
       }
-    })
+    }
+    tickerTask = task
+    main.post(task)
   }
 
   fun addWidget(spec: WidgetSpec, anim: LayerAnim? = null): String {
