@@ -46,6 +46,7 @@ import android.content.pm.ActivityInfo
 import com.meikou.live.LinkState
 import com.meikou.live.OrientationMode
 import com.meikou.live.StreamController
+import com.meikou.live.TallyState
 import com.meikou.live.Target
 import kotlinx.coroutines.delay
 
@@ -70,7 +71,7 @@ fun MeikouApp(
   val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
   val streaming = c.link != LinkState.IDLE
 
-  LaunchedEffect(dimmed) { onDim(dimmed) }
+  LaunchedEffect(dimmed) { onDim(dimmed); c.setPreviewPaused(dimmed) }
 
   // 輸出方向：自動時跟著手機轉；直播／錄影中鎖住目前方向；固定直式／橫式時畫面也固定，
   // 讓「手機方向」和「輸出方向」永遠一致（不一致時推流函式庫會把畫面旋轉擠壓，疊加圖層會變形）
@@ -137,12 +138,13 @@ fun MeikouApp(
         strip = strip,
         onGallery = onOpenGallery,
       )
-    } else {
+    } else if (!dimmed) { // 變暗時看不到，不用一直更新音量、fps
       Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         if (c.target == Target.CAMERA) {
           CameraLiveOverlay(c, landscape, onSettings = { sheet = Sheet.CAMERA }, onDim = { dimmed = true })
         } else {
-          LiveOverlay(c, landscape, onEffects = openEffects, onEnd = { confirmEnd = true }, onMic = openMic, strip = strip, onControls = openControls)
+          LiveOverlay(c, landscape, onEffects = openEffects, onEnd = { confirmEnd = true }, onMic = openMic, strip = strip, onControls = openControls,
+            onDim = { dimmed = true })
         }
       }
     }
@@ -158,15 +160,20 @@ fun MeikouApp(
       Sheet.NONE -> Unit
     }
 
-    // 省電暗螢幕：蓋一層黑色，點一下恢復
+    // 省電暗螢幕：蓋一層全黑（OLED 不發光），預覽也停止繪製；點一下恢復
     if (dimmed) {
       Box(
-        Modifier.fillMaxSize().background(Color(0xF2000000))
+        Modifier.fillMaxSize().background(Color.Black)
           .clickable(remember { MutableInteractionSource() }, null) { dimmed = false },
         contentAlignment = Alignment.Center,
       ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Text("${c.targetLabel} 傳送中", color = Color(0xFF6B7078), fontSize = 14.sp)
+          // Tally 還是看得到：正在播出時用紅字
+          val onAir = c.target == Target.CAMERA && c.studio.tally == TallyState.PROGRAM
+          Text(
+            if (onAir) "${c.targetLabel} 播出中" else if (c.target == Target.CAMERA) "${c.targetLabel} 傳送中" else "直播中：${c.targetLabel}",
+            color = if (onAir) C.Red else Color(0xFF6B7078), fontSize = 14.sp,
+          )
           Text("點一下恢復亮度", color = Color(0xFF4A4E56), fontSize = 12.sp)
         }
       }

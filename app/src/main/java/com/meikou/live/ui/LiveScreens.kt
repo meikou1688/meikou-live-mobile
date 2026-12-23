@@ -81,12 +81,14 @@ private val Amber = Color(0xFFF2A33A)
 fun LiveOverlay(
   c: StreamController, landscape: Boolean, onEffects: (EffectsTab) -> Unit, onEnd: () -> Unit,
   onMic: () -> Unit = {}, strip: @Composable (Modifier) -> Unit = {}, onControls: () -> Unit = {},
+  onDim: () -> Unit = {},
 ) {
   val header: @Composable () -> Unit = {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LiveBadge(c.liveSeconds, c.link == LinkState.RETRYING, c.link == LinkState.CONNECTING)
         AudioMeter(c)
+        GlassIcon(R.drawable.ic_moon, "螢幕變暗省電", onDim)
         if (!c.controls.showStats) ViewersPill(c)
       }
       StatsBar(c)

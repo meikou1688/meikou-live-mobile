@@ -1,0 +1,91 @@
+diff --git a/encoder/src/main/java/com/pedro/encoder/input/gl/render/MainRender.kt b/encoder/src/main/java/com/pedro/encoder/input/gl/render/MainRender.kt
+index c9c5d82..7106961 100644
+--- a/encoder/src/main/java/com/pedro/encoder/input/gl/render/MainRender.kt
++++ b/encoder/src/main/java/com/pedro/encoder/input/gl/render/MainRender.kt
+@@ -61,6 +61,11 @@ class MainRender {
+     cameraRender.draw()
+   }
+ 
++  /**
++   * Meikou: true if output and preview use exactly the same filters (no filter is output only or preview only)
++   */
++  fun isSameFiltersForPreview(): Boolean = filterRenders.all { it.renderMode == RenderMode.ALL }
++
+   fun drawFilters(isPreview: Boolean) {
+     val validFilters = filterRenders.filter {
+       if (isPreview) it.renderMode != RenderMode.OUTPUT else it.renderMode != RenderMode.PREVIEW
+diff --git a/library/src/main/java/com/pedro/library/view/GlStreamInterface.kt b/library/src/main/java/com/pedro/library/view/GlStreamInterface.kt
+index ff57913..5ecf9f0 100644
+--- a/library/src/main/java/com/pedro/library/view/GlStreamInterface.kt
++++ b/library/src/main/java/com/pedro/library/view/GlStreamInterface.kt
+@@ -82,6 +82,8 @@ class GlStreamInterface(private val context: Context): OnFrameAvailableListener,
+   private val filterQueue: BlockingQueue<Filter> = LinkedBlockingQueue()
+   private val threadQueue = LinkedBlockingQueue<Runnable>()
+   private var muteVideo = false
++  @Volatile
++  private var previewEnabled = true
+   private var isPreviewHorizontalFlip: Boolean = false
+   private var isPreviewVerticalFlip = false
+   private var isStreamHorizontalFlip = false
+@@ -289,7 +291,14 @@ class GlStreamInterface(private val context: Context): OnFrameAvailableListener,
+       OrientationForced.LANDSCAPE -> false
+       OrientationForced.NONE -> isPortraitPreview
+     }
+-    if (surfaceManagerEncoder.isReady || surfaceManagerEncoderRecord.isReady || surfaceManagerPhoto.isReady) {
++    // Meikou: every filter costs a full size GPU pass. When all filters are used by both the output
++    // and the preview the result is the same texture, so draw them once and share it.
++    val mainPreviewReady = previewEnabled && surfaceManagerPreview.isReady
++    val previewReady = mainPreviewReady || multiPreviewSurfaceManagers.isNotEmpty()
++    val shareFilters = mainRender.isSameFiltersForPreview()
++    val outputReady = surfaceManagerEncoder.isReady || surfaceManagerEncoderRecord.isReady
++    val photoRequested = takePhotoCallback != null && surfaceManagerPhoto.isReady
++    if ((!limitFps && (outputReady || (shareFilters && previewReady))) || photoRequested) {
+       mainRender.drawFilters(false)
+     }
+     // render VideoEncoder (stream and record)
+@@ -316,7 +325,7 @@ class GlStreamInterface(private val context: Context): OnFrameAvailableListener,
+       }
+     }
+     //render surface photo if request photo
+-    if (takePhotoCallback != null && surfaceManagerPhoto.isReady && mainRender.isReady()) {
++    if (photoRequested && mainRender.isReady()) {
+       if (surfaceManagerPhoto.makeCurrent()) {
+         mainRender.drawScreen(encoderWidth, encoderHeight, AspectRatioMode.NONE,
+           streamOrientation, isStreamVerticalFlip, isStreamHorizontalFlip, streamViewPort)
+@@ -326,10 +335,10 @@ class GlStreamInterface(private val context: Context): OnFrameAvailableListener,
+       }
+     }
+     // render preview
+-    if (surfaceManagerPreview.isReady && mainRender.isReady() && !limitFps) {
++    if (mainPreviewReady && surfaceManagerPreview.isReady && mainRender.isReady() && !limitFps) {
+       val w =  if (previewWidth == 0) encoderWidth else previewWidth
+       val h =  if (previewHeight == 0) encoderHeight else previewHeight
+-      if (surfaceManager.makeCurrent()) {
++      if (!shareFilters && surfaceManager.makeCurrent()) {
+         mainRender.drawFilters(true)
+         surfaceManager.swapBuffer()
+       }
+@@ -342,7 +351,7 @@ class GlStreamInterface(private val context: Context): OnFrameAvailableListener,
+     // render extra multi-preview surfaces (using independent configuration from PreviewSurfaceInfo)
+     if (multiPreviewSurfaceManagers.isNotEmpty() && mainRender.isReady() && !limitFps) {
+       // Only draw filters if default preview is not active (to avoid double drawing)
+-      if (!surfaceManagerPreview.isReady) {
++      if (!mainPreviewReady && !shareFilters) {
+         if (surfaceManager.makeCurrent()) {
+           mainRender.drawFilters(true)
+           surfaceManager.swapBuffer()
+@@ -420,6 +429,14 @@ class GlStreamInterface(private val context: Context): OnFrameAvailableListener,
+     }
+   }
+ 
++  /**
++   * Meikou: stop drawing the attached preview (screen dimmed to save power) without releasing its surface.
++   * Stream and record are not affected.
++   */
++  fun setPreviewEnabled(enabled: Boolean) {
++    previewEnabled = enabled
++  }
++
+   fun deAttachPreview() {
+     surfaceManagerPreview.release()
+   }
