@@ -53,7 +53,7 @@ fun appMain(args: Array<String>) {
     if (wait > 0) Thread.sleep(wait / 1_000_000, (wait % 1_000_000).toInt())
     val frames = versions[cur].second.frames
     val (k, list) = frames[i % frames.size]
-    if (k) cur = versions.indexOfLast { it.first <= ctl.bitrate }.coerceAtLeast(0)
+    if (k) cur = if (System.getenv("IGNORE_TARGET") != null) versions.size - 1 else versions.indexOfLast { it.first <= ctl.bitrate }.coerceAtLeast(0)
     val (k2, list2) = versions[cur].second.frames[i % versions[cur].second.frames.size]
     val buf = list2.fold(ByteArray(0)) { acc, x -> acc + startCode + x }
     val info = MediaCodec.BufferInfo().apply { set(0, buf.size, (System.nanoTime() - start) / 1000, if (k2) 1 else 0) }

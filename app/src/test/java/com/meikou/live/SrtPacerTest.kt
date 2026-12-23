@@ -109,4 +109,44 @@ class SrtPacerTest {
     assertEquals(SrtPacer.SAFE_MTU, java.nio.ByteBuffer.wrap(back.data, 28, 4).int)
     pacer.stop(); studio.close(); phone.close()
   }
+
+  @Test
+  fun neverSlowerThanInput() {
+    // 目標畫質被調低到 400 kbps（＋聲音 → 每秒 125 KB），但編碼器實際還在送每秒 312 KB（2.5 Mbps）
+    val r = SrtPacer.effectiveRate(target = 125_000, inRate = 312_000, queued = 0)
+    assertTrue("要比送進來的快：$r", r >= 312_000)
+    // 排隊 1 MB：要在 250 毫秒內送完
+    assertEquals(4_000_000L, SrtPacer.effectiveRate(target = 125_000, inRate = 0, queued = 1_000_000))
+    // 平常照目標走
+    assertEquals(650_000L, SrtPacer.effectiveRate(target = 650_000, inRate = 300_000, queued = 10_000))
+  }
+
+  @Test
+  fun queueDoesNotGrowWhenInputExceedsTarget() {
+    val studio = DatagramSocket(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0)).apply { receiveBufferSize = 8 shl 20 }
+    val pacer = SrtPacer(InetSocketAddress(InetAddress.getByName("127.0.0.1"), studio.localPort)).start()
+    pacer.rateBytesPerSecond = 50_000 // 目標很低
+    val phone = DatagramSocket(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
+    val to = InetSocketAddress(InetAddress.getByName("127.0.0.1"), pacer.localPort)
+    val pkt = ByteArray(1144)
+    var got = 0
+    val reader = Thread {
+      val buf = ByteArray(2048)
+      studio.soTimeout = 3000
+      try { while (true) { studio.receive(DatagramPacket(buf, buf.size)); got++ } } catch (_: Exception) {}
+    }.apply { start() }
+    // 實際送進來每秒約 300 KB（是目標的 6 倍），連續 3 秒
+    val t0 = System.nanoTime()
+    repeat(780) { i ->
+      phone.send(DatagramPacket(pkt, pkt.size, to))
+      val due = t0 + (i + 1) * 3_846_000L
+      val wait = due - System.nanoTime()
+      if (wait > 0) Thread.sleep(wait / 1_000_000, (wait % 1_000_000).toInt())
+    }
+    // 舊版：照目標 50 KB/s 送，3 秒只送得出約 130 個，排隊越來越長
+    assertTrue("排隊 ${pacer.queuedMs} ms，太長", pacer.queuedMs < 500)
+    Thread.sleep(600)
+    assertTrue("只送到 $got／780", got >= 760)
+    pacer.stop(); studio.close(); phone.close(); reader.join(4000)
+  }
 }
