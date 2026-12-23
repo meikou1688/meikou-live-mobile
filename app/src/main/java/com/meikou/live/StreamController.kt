@@ -603,14 +603,15 @@ class StreamController(private val app: Context) {
     val lost = client?.getPacketsLostUnique()?.toLong() ?: 0L
     val sent = report.totalBytesOut / SRT_PAYLOAD_BYTES
     val first = linkHealth == null
-    ctl.onSecond(sent, lost)?.let { stream.setVideoBitrateOnFly(it); srtPacer?.setVideoBitrate(it) }
+    val rttMs = (client?.getRtt() ?: 0) / 1000
+    ctl.onSecond(sent, lost, rttMs)?.let { stream.setVideoBitrateOnFly(it); srtPacer?.setVideoBitrate(it) }
     if (first) stream.setVideoBitrateOnFly(ctl.bitrate) // 一連上就先降到遠端起跳的畫質
     val bad = ctl.lossPercent >= LossRateController.BAD_LOSS
     updateSlot(route) { it.copy(kbps = report.smoothedBitrate / 1000, networkOk = !bad) }
     bitrateKbps = report.smoothedBitrate / 1000
     networkOk = !bad
     linkHealth = LinkHealth(
-      rttMs = (client?.getRtt() ?: 0) / 1000,
+      rttMs = rttMs,
       lossPercent = ctl.lossPercent,
       kbps = report.smoothedBitrate / 1000,
       targetKbps = ctl.bitrate / 1000,
