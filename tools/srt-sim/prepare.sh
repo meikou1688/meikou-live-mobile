@@ -11,12 +11,13 @@ mkdir -p "$W"
 rm -rf "$W/harness" && cp -r harness "$W/harness"
 K="$W/harness/src/main/kotlin"
 cp -r "$W/rootencoder/srt/src/main/java/com" "$K/"
+cp -r "$W/rootencoder/rtmp/src/main/java/com/pedro/rtmp" "$K/com/pedro/"
 cp -r "$W/rootencoder/common/src/main/java/com/pedro/common" "$K/com/pedro/"
 mkdir -p "$W/harness/src/main/java/com/pedro/common"
 mv "$K"/com/pedro/common/*.java "$W/harness/src/main/java/com/pedro/common/"
 rm "$K/com/pedro/common/FpsUtils.kt"
-# APP 自己的 SrtPacer、LossRateController 直接用 APP 的原始碼
-mkdir -p "$K/app" && cp ../../app/src/main/java/com/meikou/live/{SrtPacer.kt,LinkHealth.kt} "$K/app/"
+# APP 自己的 SrtPacer、LossRateController、ReconnectPolicy 直接用 APP 的原始碼
+mkdir -p "$K/app" && cp ../../app/src/main/java/com/meikou/live/{SrtPacer.kt,LinkHealth.kt,ReconnectPolicy.kt} "$K/app/"
 python3 - "$K/com/pedro/common/Extensions.kt" <<'PY'
 import re, sys
 p = sys.argv[1]; s = open(p).read()

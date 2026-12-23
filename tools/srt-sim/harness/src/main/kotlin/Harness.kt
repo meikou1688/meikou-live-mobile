@@ -8,6 +8,7 @@ import java.nio.ByteBuffer
 // 參數：<srt url> <annexb.h264> [fps]
 fun main(args: Array<String>) {
   if (args[0] == "app") return appMain(args.drop(1).toTypedArray())
+  if (args[0] == "rtmp") return rtmpMain(args.drop(1).toTypedArray())
   val url = args[0]
   val data = File(args[1]).readBytes()
   val fps = args.getOrNull(2)?.toInt() ?: 30

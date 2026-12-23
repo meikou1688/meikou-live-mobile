@@ -26,7 +26,21 @@ var (
 	burstLn = flag.Int("burstlen", 0, "packets lost per burst")
 	bigloss = flag.Float64("bigloss", 1, "loss prob. for packets over -bigdrop")
 	bigdrop = flag.Int("bigdrop", 0, "drop every IP packet (incl. retransmits) bigger than this many bytes: path MTU black hole")
+	blackAt = flag.Duration("blackat", 0, "start of a total outage (both directions), counted from the first packet")
+	blackLn = flag.Duration("blackfor", 0, "how long the total outage lasts")
 )
+
+var firstPacket atomic.Int64
+
+// blackout：現在是不是完全斷訊（進隧道、換基地台）
+func blackout() bool {
+	t0 := firstPacket.Load()
+	if *blackLn == 0 || t0 == 0 {
+		return false
+	}
+	d := time.Since(time.Unix(0, t0))
+	return d >= *blackAt && d < *blackAt+*blackLn
+}
 
 type item struct {
 	b  []byte
@@ -98,9 +112,13 @@ func main() {
 		for {
 			n, err := out.Read(buf)
 			if err != nil {
-				return
+				continue // 接收端還沒開始聽時會收到「連線被拒」，之後會再開
 			}
 			dnPk.Add(1)
+			if blackout() {
+				dnLost.Add(1)
+				continue
+			}
 			if rand.Float64() < *dloss {
 				dnLost.Add(1)
 				continue
@@ -117,7 +135,12 @@ func main() {
 			return
 		}
 		client.Store(from)
+		firstPacket.CompareAndSwap(0, time.Now().UnixNano())
 		upPk.Add(1)
+		if blackout() {
+			upLost.Add(1)
+			continue
+		}
 		if int64(n) > maxSz.Load() {
 			maxSz.Store(int64(n))
 		}
