@@ -40,6 +40,10 @@ class SrtPacer(private val remote: InetSocketAddress) {
   @Volatile var rateBytesPerSecond: Long = 1_000_000L / 8
   /** 排不進佇列而丟掉的封包數（網路長時間比畫質慢才會發生） */
   @Volatile var dropped = 0L; private set
+  private val queuedBytes = java.util.concurrent.atomic.AtomicLong()
+  private val inBytes = java.util.concurrent.atomic.AtomicLong()
+  /** 目前排隊的資料要多久才送得完（毫秒），畫面上顯示用 */
+  val queuedMs: Long get() = queuedBytes.get() * 1000 / rateBytesPerSecond.coerceAtLeast(MIN_RATE)
 
   val localPort: Int get() = local.localPort
   /** 給 SRT 的本機位址（固定 127.0.0.1，和網址一致） */
@@ -52,18 +56,31 @@ class SrtPacer(private val remote: InetSocketAddress) {
         val p = DatagramPacket(buf, buf.size)
         try { local.receive(p) } catch (_: Exception) { break }
         app = p.socketAddress
-        if (!queue.offer(p.data.copyOf(p.length))) dropped++
+        if (queue.offer(p.data.copyOf(p.length))) {
+          queuedBytes.addAndGet(p.length.toLong())
+          inBytes.addAndGet(p.length.toLong())
+        } else dropped++
       }
     }
     thread(name = "srt-pacer-out", isDaemon = true) {
       var next = System.nanoTime()
+      var windowStart = next
+      var windowIn = 0L
+      var inRate = 0L // 最近量到的送進來速度（位元組／秒）
       while (running) {
         val pkt = try { queue.poll(200, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { break } ?: continue
+        queuedBytes.addAndGet(-pkt.size.toLong())
         val now = System.nanoTime()
+        if (now - windowStart >= RATE_WINDOW_NS) {
+          val got = inBytes.get()
+          inRate = (got - windowIn) * 1_000_000_000L / (now - windowStart)
+          windowIn = got
+          windowStart = now
+        }
         if (next < now - MAX_CREDIT_NS) next = now - MAX_CREDIT_NS // 閒置太久不要攢太多額度一次爆出去
         if (next > now) LockSupport.parkNanos(next - now)
         try { out.send(DatagramPacket(pkt, pkt.size)) } catch (_: Exception) { if (!running) break }
-        next += pkt.size * 1_000_000_000L / rateBytesPerSecond.coerceAtLeast(MIN_RATE)
+        next += pkt.size * 1_000_000_000L / effectiveRate(rateBytesPerSecond, inRate, queuedBytes.get())
       }
     }
     thread(name = "srt-pacer-back", isDaemon = true) {
@@ -92,6 +109,23 @@ class SrtPacer(private val remote: InetSocketAddress) {
   }
 
   companion object {
+    /**
+     * 實際送出速度：排開送出只是把關鍵畫面的爆量攤平，絕對不能比畫面產生得慢。
+     * v0.8.6 以前只照「目標畫質 × 2」送：畫質被自動調低、但手機編碼器沒真的降下來時，
+     * 送得比產生得慢，排隊越來越長（電腦模擬 40 秒延遲漲到 10 秒），太晚到的畫面被導播機丟掉 → 破圖＋嚴重延遲。
+     * 現在至少是最近實際送進來速度的 1.3 倍；排隊超過 MAX_QUEUE_MS 就用「MAX_QUEUE_MS 內送完」的速度。
+     */
+    fun effectiveRate(target: Long, inRate: Long, queued: Long): Long {
+      var r = maxOf(target, inRate * 13 / 10, MIN_RATE)
+      val drain = queued * 1000 / MAX_QUEUE_MS
+      if (drain > r) r = drain
+      return r
+    }
+
+    /** 排隊最多攢這麼多毫秒的資料，超過就加速 */
+    const val MAX_QUEUE_MS = 250L
+    const val RATE_WINDOW_NS = 500_000_000L
+
     /**
      * 導播機回的 SRT 握手封包裡有「MTU」，RootEncoder 照它決定每個封包多大（預設 1500 → 一包 1316 位元組影像）。
      * 1316 加上標頭是 1360 位元組，超過 Tailscale 的 1280：每包都要切成兩片，4G 上大封包常常整片不見，
