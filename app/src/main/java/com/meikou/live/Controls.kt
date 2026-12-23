@@ -61,6 +61,10 @@ data class Controls(
   val autoUpdate: Boolean = true,
   /** 有新版時，在 Wi‑Fi 下自動先下載好（安裝還是要自己按） */
   val autoUpdateDownload: Boolean = false,
+  /** 直播中自動開勿擾（要先在系統設定允許） */
+  val quietLive: Boolean = true,
+  /** 直播中自動拒接一般電話 */
+  val declineCalls: Boolean = false,
 ) {
   fun toJson(): String = JSONObject().apply {
     put("torch", torch); put("fill", fill); put("mirror", mirrorFront); put("stab", stabilization)
@@ -70,6 +74,7 @@ data class Controls(
     put("ns", noiseSuppress); put("gain", micGain.toDouble()); put("voice", voice.name)
     put("autoSave", autoSave); put("remote", remote); put("stats", showStats)
     put("upd", autoUpdate); put("updDl", autoUpdateDownload)
+    put("quiet", quietLive); put("decline", declineCalls)
   }.toString()
 
   companion object {
@@ -89,6 +94,7 @@ data class Controls(
         voice = runCatching { Voice.valueOf(o.optString("voice")) }.getOrDefault(Voice.NONE),
         autoSave = o.optBoolean("autoSave"), remote = o.optBoolean("remote"), showStats = o.optBoolean("stats", true),
         autoUpdate = o.optBoolean("upd", true), autoUpdateDownload = o.optBoolean("updDl", false),
+        quietLive = o.optBoolean("quiet", true), declineCalls = o.optBoolean("decline", false),
       )
     }.getOrDefault(Controls())
   }

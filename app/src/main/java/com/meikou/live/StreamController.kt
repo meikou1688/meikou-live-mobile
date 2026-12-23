@@ -14,6 +14,7 @@ import android.view.SurfaceView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pedro.common.socket.java.TcpStreamSocketJava
 import com.pedro.common.ConnectChecker
 import com.pedro.common.StreamingStatsReport
 import com.pedro.common.Throughput
@@ -149,6 +150,8 @@ class StreamController(private val app: Context) {
   var aeAfLocked by mutableStateOf(false); private set
   var message by mutableStateOf<String?>(null)
   var prepared by mutableStateOf(false); private set
+  /** 回到 APP 的次數：設定畫面靠它重新檢查系統權限 */
+  var resumes by mutableStateOf(0)
 
   val chat = ChatHub(main)
   val studio = StudioLink { main.post(it) }
@@ -181,6 +184,8 @@ class StreamController(private val app: Context) {
   ).apply {
     // 不讓函式庫跟著感測器轉（見 OrientationMath）：方向由 syncGlOrientation 依螢幕旋轉處理
     getGlInterface().autoHandleOrientation = false
+    // 相機被別的 APP 搶走時就沒有新畫面，平台會以為直播斷了：改成重送最後一格，直到相機回來。相機正常時不會多畫
+    getGlInterface().setForceRender(true, 10)
   }
 
   /** 使用中的線路 → 目的地 key */
@@ -189,6 +194,14 @@ class StreamController(private val app: Context) {
   /** 每條線路的重試狀態與「送不出去」偵測，見 ReconnectPolicy.kt */
   private val gates = HashMap<Route, RetryGate>()
   private val stalls = HashMap<Route, StallDetector>()
+
+  // ---- 直播中的干擾：勿擾、來電、過熱（見 LiveGuard.kt） ----
+  val quiet = QuietMode(app)
+  val callDecliner = CallDecliner(app)
+  private var heat = HeatPlan.NORMAL
+  private val heatWatch = HeatWatch(app) { main.post { applyHeat(HeatPlan.of(it)) } }
+  /** 直接推平台時的自動畫質；連導播機時是 null */
+  private var platformCtl: PlatformRateController? = null
 
   private fun routeFor(key: String, url: String): Route {
     val srt = url.startsWith("srt://", ignoreCase = true)
@@ -303,6 +316,8 @@ class StreamController(private val app: Context) {
 
   fun release() {
     LiveService.stop(app)
+    cameraLost = false
+    stopGuards()
     runCatching { displayManager.unregisterDisplayListener(displayListener) }
     runCatching { app.unregisterReceiver(batteryRx) }
     runCatching { (app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(netCallback) }
@@ -454,12 +469,16 @@ class StreamController(private val app: Context) {
     stalls.clear()
     bitrateAdapter.reset()
     remoteCtl = null
+    platformCtl = if (t == Target.PLATFORM) PlatformRateController(quality.maxVideoBitrate) else null
+    // 系統的 TCP 緩衝預設會長到好幾 MB，網路慢時資料先積在那裡、畫面越來越晚：只留約 0.25 秒的量
+    TcpStreamSocketJava.sendBufferBytes = (quality.maxVideoBitrate / 8 / 4).coerceIn(128 * 1024, 1024 * 1024)
     srtPacer?.stop(); srtPacer = null
     remoteHost = null
     remotePath = null
     linkHealth = null
     fps = 0
     syncService()
+    startGuards()
     return true
   }
 
@@ -494,6 +513,8 @@ class StreamController(private val app: Context) {
     stalls.clear()
     srtPacer?.stop(); srtPacer = null
     remoteCtl = null
+    platformCtl = null
+    stopGuards()
     linkHealth = null
     slots = emptyMap()
     link = LinkState.IDLE
@@ -554,6 +575,7 @@ class StreamController(private val app: Context) {
     if (liveStartAt == 0L) liveStartAt = SystemClock.elapsedRealtime()
     gates[route]?.onConnected()
     stalls[route]?.reset()
+    platformCtl?.onReconnected()
     // 這場已經連上過：之後斷線就一直重試，不會因為一兩分鐘沒網路就整場結束
     stream.getStreamClient(route.type, route.index).setReTries(ReconnectPolicy.RETRIES_AFTER_LIVE)
     stream.requestKeyframe() // 接回來馬上有畫面，不用等下一個關鍵畫面
@@ -615,9 +637,48 @@ class StreamController(private val app: Context) {
       queueCongestionPercent = reports.maxOf { it.queueCongestionPercent },
       throughput = if (reports.any { it.throughput == Throughput.INSUFFICIENT }) Throughput.INSUFFICIENT else worst.throughput,
     )
-    bitrateAdapter.onStreamingStats(combined)
+    val pc = platformCtl
+    if (pc != null && liveRoutes.all { it.type == MultiType.RTMP }) {
+      // 只有一個編碼器：跟著積最多資料的那個平台調整
+      val slow = liveRoutes.maxBy { lastReports[it]?.queueBytesOut ?: 0L }
+      val rep = lastReports[slow] ?: report
+      pc.onSecond(rep.queueBytesOut, rep.bytesOutPerSecond)?.let { stream.setVideoBitrateOnFly(it) }
+      if (pc.stale) {
+        stream.getStreamClient(slow.type, slow.index).clearCache()
+        stream.requestKeyframe()
+      }
+    } else bitrateAdapter.onStreamingStats(combined)
     bitrateKbps = combined.smoothedBitrate / 1000
     networkOk = combined.throughput != Throughput.INSUFFICIENT
+  }
+
+  /** 直播期間：勿擾、拒接、溫度監看。結束直播就全部還原 */
+  private fun startGuards() {
+    if (controls.quietLive) quiet.start()
+    if (controls.declineCalls) callDecliner.start { message = "直播中，已自動拒接一通來電" }
+    heatWatch.start()
+  }
+
+  private fun stopGuards() {
+    quiet.stop()
+    callDecliner.stop()
+    heatWatch.stop()
+    applyHeat(HeatPlan.NORMAL)
+  }
+
+  private fun applyHeat(plan: HeatPlan) {
+    if (plan == heat) return
+    val worse = plan.bitrateFactor < heat.bitrateFactor
+    heat = plan
+    platformCtl?.heatLimit(plan.bitrateFactor)?.let { stream.setVideoBitrateOnFly(it) }
+    runCatching { stream.getGlInterface().forceFpsLimit(minOf(quality.fps, plan.maxFps)) }
+    if (worse) plan.message?.let { message = it }
+  }
+
+  /** 手機換了網路（Wi‑Fi ↔ 行動網路）：舊連線走的是舊網路，不等它斷，馬上用新網路重連 */
+  private fun onNetworkSwitched() {
+    active.keys.filter { it.type == MultiType.RTMP && slots[active[it]]?.state == SlotState.LIVE }
+      .forEach { onSlotFailed(it, "切換網路") }
   }
 
   /** 遠端導播機（4G／5G）：看 SRT 掉包調整畫質，並更新畫面上的連線狀況 */
@@ -766,7 +827,15 @@ class StreamController(private val app: Context) {
       charging = st == android.os.BatteryManager.BATTERY_STATUS_CHARGING || st == android.os.BatteryManager.BATTERY_STATUS_FULL
     }
   }
+  private var defaultNetwork: android.net.Network? = null
   private val netCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+    override fun onAvailable(n: android.net.Network) {
+      main.post {
+        val old = defaultNetwork
+        defaultNetwork = n
+        if (old != null && old != n) onNetworkSwitched()
+      }
+    }
     override fun onCapabilitiesChanged(n: android.net.Network, caps: android.net.NetworkCapabilities) {
       val t = when {
         caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
@@ -781,6 +850,7 @@ class StreamController(private val app: Context) {
 
   init {
     Fonts.init(app)
+    quiet.stop() // 上次直播中 APP 被關掉的話，把勿擾還原
     stream.setFpsListener { f -> main.post { fps = f } }
     runCatching {
       androidx.core.content.ContextCompat.registerReceiver(app, batteryRx,
@@ -804,6 +874,12 @@ class StreamController(private val app: Context) {
     val o = controls
     controls = n
     controlsStore.save(n)
+    if (link != LinkState.IDLE) {
+      if (o.quietLive != n.quietLive) { if (n.quietLive) quiet.start() else quiet.stop() }
+      if (o.declineCalls != n.declineCalls) {
+        if (n.declineCalls) callDecliner.start { message = "直播中，已自動拒接一通來電" } else callDecliner.stop()
+      }
+    }
     if (o.mirrorFront != n.mirrorFront || o.chroma != n.chroma || o.chromaBg != n.chromaBg || o.chromaSensitive != n.chromaSensitive) {
       if (o.chromaBg != n.chromaBg) chromaCache = null
       updateEffects(effects)
@@ -819,9 +895,9 @@ class StreamController(private val app: Context) {
       else runCatching { stream.prepareAudio(44_100, true, audioBitrate, false, n.noiseSuppress) }
     }
     if (o.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
-        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false) !=
+        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false, quietLive = true, declineCalls = false) !=
       n.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
-        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false)) applyCameraSettings()
+        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false, quietLive = true, declineCalls = false)) applyCameraSettings()
   }
 
   /** 把對焦、曝光、白平衡、防手震、閃光燈套到相機上（相機重開後也會再套一次） */
@@ -1108,23 +1184,43 @@ class StreamController(private val app: Context) {
     override fun onCameraChanged(facing: CameraHelper.Facing) {}
     override fun onCameraOpened() {
       main.post {
+        if (cameraLost) { cameraLost = false; main.removeCallbacks(cameraRetry); message = "相機已經恢復" }
         applyPendingZoom()
         // 相機重開後，手動對焦、曝光、白平衡、閃光燈都要重新套用
         main.postDelayed({ refreshCamInfo(); applyCameraSettings() }, 250)
       }
     }
-    override fun onCameraDisconnected() {}
+    override fun onCameraDisconnected() { main.post { onCameraLost() } }
     override fun onCameraError(error: String) {
       main.post {
         // 直接開實體鏡頭失敗：換回一般模式
-        if (physicalLens != null && Build.VERSION.SDK_INT >= 28) {
+        if (!cameraLost && physicalLens != null && Build.VERSION.SDK_INT >= 28) {
           physicalLens = null
           runCatching { (stream.videoSource as? Camera2Source)?.openPhysicalCamera(null) }
           message = "這支手機不讓 APP 直接開這顆鏡頭，已換回主鏡頭"
           refreshZoomSoon()
-        }
+        } else if (error.startsWith("Open camera")) onCameraLost()
       }
     }
+  }
+
+  /** 相機被別的 APP（視訊通話、內建相機）搶走，或暫時打不開：直播不停，每 3 秒試著拿回來 */
+  private var cameraLost = false
+  private val cameraRetry = object : Runnable {
+    override fun run() {
+      if (!cameraLost) return
+      if (!isBusy && !stream.isOnPreview) { cameraLost = false; return }
+      runCatching { (stream.videoSource as? Camera2Source)?.restart() }
+      main.removeCallbacks(this)
+      main.postDelayed(this, 3000)
+    }
+  }
+  private fun onCameraLost() {
+    if (cameraLost) return
+    cameraLost = true
+    if (isBusy) message = "相機正被其他 APP 使用，直播會停在最後一格畫面；對方用完會自動恢復"
+    main.removeCallbacks(cameraRetry)
+    main.postDelayed(cameraRetry, 1500)
   }
 
   private fun applyPendingZoom() {

@@ -129,6 +129,7 @@ class MainActivity : ComponentActivity() {
     super.onResume()
     // 從系統設定回來時重新檢查權限
     granted = hasPermissions()
+    vm.controller.resumes++
   }
 
   // 全螢幕：隱藏狀態列和導覽列，從螢幕邊緣滑一下會暫時出現
