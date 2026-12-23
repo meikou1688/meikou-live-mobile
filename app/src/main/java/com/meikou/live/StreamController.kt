@@ -473,6 +473,8 @@ class StreamController(private val app: Context) {
     client.setReTries(ReconnectPolicy.RETRIES_BEFORE_LIVE)
     // SRT 走 UDP：網路整個不通時不會有錯誤，太久沒收到回應就當作斷線重連
     (client as? SrtStreamClient)?.setServerSilenceTimeout(ReconnectPolicy.SRT_SILENCE_MS)
+    // 掉包補送的上限：RootEncoder 預設只給影像流量的 25%，4G 掉包又抖動時不夠用，補不回來就破圖（見 tools/srt-sim/README.md）
+    (client as? SrtStreamClient)?.setRetransmitOverhead(SRT_RESEND_PERCENT)
     // 先清掉上一次的加密設定；這次的密碼由網址的 passphrase 帶入（RootEncoder 會自己讀）
     (client as? SrtStreamClient)?.setPassphrase("0000000000", EncryptionType.NONE)
     stream.startStream(route.type, route.index, if (route.type == MultiType.SRT) srtWithStreamId(url) else url)
@@ -1781,6 +1783,8 @@ class StreamController(private val app: Context) {
     /** RootEncoder 每個 SRT 資料封包裝 7 個 MPEG-TS 封包（7 × 188） */
     // 遠端（經 SrtPacer）時每包影像 1128 位元組（見 SrtPacer.SAFE_MTU）
     const val SRT_PAYLOAD_BYTES = 1128L
+    /** SRT 掉包補送最多用影像流量的幾 %（傳給 RootEncoder） */
+    const val SRT_RESEND_PERCENT = 100
   }
 }
 
