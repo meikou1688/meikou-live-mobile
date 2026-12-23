@@ -34,7 +34,8 @@ class FilterDrawDeviceTest {
     val frames = AtomicInteger()
     @Volatile var center = 0
     @Volatile var error: String? = null
-    val reader: ImageReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3).apply {
+    // RootEncoder 的 EGL 設定沒有要求透明度，模擬器給的是 RGBX
+    val reader: ImageReader = ImageReader.newInstance(w, h, PixelFormat.RGBX_8888, 3).apply {
       setOnImageAvailableListener({ r ->
         try {
           r.acquireNextImage()?.use { img ->
