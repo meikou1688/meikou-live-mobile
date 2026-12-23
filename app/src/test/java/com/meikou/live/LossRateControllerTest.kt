@@ -14,7 +14,7 @@ class LossRateControllerTest {
   }
 
   @Test
-  fun dropsOnLossAndRecoversSlowly() {
+  fun dropsOnHeavyLossThenRecovers() {
     val c = LossRateController(4_500_000, 2_500_000)
     assertNull(c.onSecond(0, 0)) // 第一秒只記錄
     // 一秒送 200 個掉 40 個（20%）：要明顯降
@@ -22,15 +22,64 @@ class LossRateControllerTest {
     assertTrue("要降：$down", down != null && down < 2_500_000 * 0.8)
     assertEquals(20f, c.lossPercent, 0.01f)
     // 降完先停 3 秒，就算還在掉也不再降（避免一路掉到底）
-    assertNull(c.onSecond(400, 80))
-    // 網路恢復：連續 5 秒好才升一次
-    var sent = 400L
+    var sent = 200L
+    var lost = 40L
+    repeat(3) { sent += 200; lost += 40; assertNull(c.onSecond(sent, lost)) }
+    // 網路恢復：連續 3 秒好就升
     var ups = 0
-    repeat(4) { sent += 200; if (c.onSecond(sent, 80) != null) ups++ }
+    repeat(2) { sent += 200; if (c.onSecond(sent, lost) != null) ups++ }
     assertEquals(0, ups)
     sent += 200
-    val up = c.onSecond(sent, 80)
+    val up = c.onSecond(sent, lost)
     assertTrue("要升：$up", up != null && up > down!!)
+  }
+
+  @Test
+  fun ordinary4gLossKeepsQuality() {
+    // 4G 常見的零星掉包 5%，延遲穩定：SRT 補得回來，不能降畫質，還要往上升
+    val c = LossRateController(4_500_000, 2_500_000)
+    var sent = 0L
+    var lost = 0L
+    c.onSecond(sent, lost, 120)
+    repeat(30) { i ->
+      sent += 300; lost += 15
+      val r = c.onSecond(sent, lost, 120 + (i % 3) * 20)
+      assertTrue("第 $i 秒不該降：$r", r == null || r > 2_500_000)
+    }
+    assertEquals(4_500_000, c.bitrate)
+  }
+
+  @Test
+  fun dropsWhenDelayRisesEvenWithoutLoss() {
+    // 網路頻寬不夠、手機端排隊：不掉包但延遲一直變大，一定要降
+    val c = LossRateController(4_500_000, 4_000_000)
+    var sent = 0L
+    c.onSecond(sent, 0, 120)
+    repeat(2) { sent += 400; assertNull(c.onSecond(sent, 0, 120)) }
+    sent += 400; assertNull(c.onSecond(sent, 0, 300))
+    sent += 400
+    val down = c.onSecond(sent, 0, 320)
+    assertEquals(3_000_000, down)
+    // 延遲多出兩倍以上：一秒就降
+    val d = LossRateController(4_500_000, 4_000_000)
+    d.onSecond(0, 0, 100)
+    d.onSecond(400, 0, 100)
+    assertEquals(3_000_000, d.onSecond(800, 0, 450))
+  }
+
+  @Test
+  fun staysBelowCongestionPointForAWhile() {
+    val c = LossRateController(4_500_000, 4_000_000)
+    var sent = 0L
+    c.onSecond(sent, 0, 100)
+    sent += 400; c.onSecond(sent, 0, 100)
+    sent += 400; assertEquals(3_000_000, c.onSecond(sent, 0, 500))
+    // 之後網路一直很順：最多升到塞住時（4 Mbps）的 85%，不會馬上又衝上去
+    repeat(50) { sent += 400; c.onSecond(sent, 0, 100) }
+    assertEquals(3_400_000, c.bitrate)
+    // 超過 60 秒沒再塞，才往上試
+    repeat(20) { sent += 400; c.onSecond(sent, 0, 100) }
+    assertTrue(c.bitrate > 3_400_000)
   }
 
   @Test

@@ -59,7 +59,7 @@ fun appMain(args: Array<String>) {
     val info = MediaCodec.BufferInfo().apply { set(0, buf.size, (System.nanoTime() - start) / 1000, if (k2) 1 else 0) }
     client.sendVideo(ByteBuffer.wrap(buf), info)
     if (i % 30 == 29) {
-      val r = ctl.onSecond(client.bytesSend / 1316L, client.packetsLostUnique.toLong())
+      val r = ctl.onSecond(client.bytesSend / 1316L, client.packetsLostUnique.toLong(), client.rtt / 1000)
       if (r != null) pacer?.setVideoBitrate(r)
       System.err.println("t=${(i + 1) / 30}s target=${ctl.bitrate / 1000}k video=${versions[cur].first / 1000}k loss%=${"%.1f".format(ctl.lossPercent)} lost=${client.packetsLost} uniq=${client.packetsLostUnique} rtt=${client.rtt / 1000}ms pacerQ=${q?.size} pacerDrop=${pacer?.dropped}")
     }

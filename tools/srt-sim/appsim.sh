@@ -11,7 +11,7 @@ NP=$!
 rm -f $N.ts
 timeout $((SECS+40)) ffmpeg -hide_banner -loglevel error -i "srt://127.0.0.1:$L?mode=listener&latency=200000&passphrase=meikoutest123&pbkeylen=16" -c copy -f mpegts $N.ts 2>$N.listen &
 sleep 1
-V=""; for b in 400 700 1000 1500 2000 2500; do V="$V br$b.h264:$b"; done
+V=""; for b in 400 700 1000 1500 2000 2500 3000 3500 4000 4500; do V="$V br$b.h264:$b"; done
 timeout $((SECS+30)) $W/harness/build/install/rehar/bin/rehar app 127.0.0.1 $P "streamid=CAM1&passphrase=meikoutest123&latency=1000" $SECS $PACE $V 2>&1 | grep -v JAVA > $N.send
 wait %2 2>/dev/null
 kill $NP 2>/dev/null
