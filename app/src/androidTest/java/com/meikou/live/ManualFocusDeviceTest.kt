@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.UiAutomation
 import android.content.Intent
 import android.graphics.Rect
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -48,12 +49,19 @@ class ManualFocusDeviceTest {
     return ok()
   }
 
+  /** 按鈕裡面的字，出錯時才知道是哪一顆 */
+  private fun words(n: AccessibilityNodeInfo): String = (0 until n.childCount).mapNotNull { n.getChild(it) }
+    .joinToString(" ") { (it.contentDescription ?: it.text)?.toString() ?: words(it) }
+
   /** 畫面上有文字或說明的東西和它的位置 */
   private fun nodes(): List<Pair<String, Rect>> {
+    // 系統會記住上一次讀到的畫面；不清掉的話，畫面已經變了還是讀到舊的
+    if (Build.VERSION.SDK_INT >= 34) ui.clearCache()
     val out = mutableListOf<Pair<String, Rect>>()
     fun walk(n: AccessibilityNodeInfo?) {
       if (n == null) return
-      val name = (n.contentDescription ?: n.text)?.toString()?.takeIf { it.isNotBlank() } ?: if (n.isClickable) "沒有名字的按鈕" else null
+      val name = (n.contentDescription ?: n.text)?.toString()?.takeIf { it.isNotBlank() } 
+        ?: if (n.isClickable) "按鈕（${words(n)}）" else null
       name?.let { s ->
         val r = Rect().also { n.getBoundsInScreen(it) }
         if (!r.isEmpty) out += s to r
@@ -71,7 +79,7 @@ class ManualFocusDeviceTest {
 
   /** 對焦條的每一塊都在螢幕內、不和其他東西重疊 */
   private fun check(where: String, must: List<String>) {
-    for (m in must) assertTrue("$where：找不到「$m」，畫面上有 ${nodes().map { it.first }}", waitFor(8000) { shown(m) })
+    for (m in must) assertTrue("$where：找不到「$m」（focusOpen=${c.focusOpen}），畫面上有 ${nodes().map { it.first }}", waitFor(8000) { shown(m) })
     val shot = ui.takeScreenshot()
     val screen = Rect(0, 0, shot.width, shot.height)
     // 小按鈕的可按範圍會比看得到的大一點（最多 48dp），相鄰時容許這個差
