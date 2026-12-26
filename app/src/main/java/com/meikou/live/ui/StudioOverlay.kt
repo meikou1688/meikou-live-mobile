@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -501,7 +502,7 @@ private fun StatusLine(info: ModeInfo, modifier: Modifier = Modifier) {
 private fun ModeTab(m: Mode, selected: Boolean, enabled: Boolean, vertical: Boolean = false, compact: Boolean = false, onClick: () -> Unit) {
   val accent = if (m == Mode.CAM) C.Blue else C.Red
   Box(
-    Modifier.height(if (vertical) 30.dp else if (compact) 30.dp else 38.dp)
+    Modifier.heightIn(min = if (vertical || compact) 30.dp else 38.dp)
       .clickable(enabled = enabled || selected, role = Role.Tab, onClick = onClick)
       .padding(horizontal = if (vertical) 1.dp else 4.dp),
     contentAlignment = Alignment.Center,
