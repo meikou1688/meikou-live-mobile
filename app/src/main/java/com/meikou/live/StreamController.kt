@@ -127,6 +127,8 @@ class StreamController(private val app: Context) {
   val mics = MicManager(app) { main.post(it) }
   /** 左右聲道音量（0–1，給音量標用；不是 Compose state，畫面自己定時讀） */
   val levels get() = mixer.levels
+  val micLevels get() = mixer.micLevels
+  val mediaLevels get() = mixer.mediaLevels
   var chatConfig by mutableStateOf(store.loadChat()); private set
 
   var link by mutableStateOf(LinkState.IDLE); private set
@@ -147,6 +149,8 @@ class StreamController(private val app: Context) {
   @Volatile private var remotePath: String? = null
   private var lastPathCheck = 0L
   var micMuted by mutableStateOf(false); private set
+  /** 影片、音樂靜音（和麥克風分開） */
+  var mediaMuted by mutableStateOf(false); private set
   var frontCamera by mutableStateOf(false); private set
   var aeAfLocked by mutableStateOf(false); private set
   var message by mutableStateOf<String?>(null)
@@ -848,6 +852,19 @@ class StreamController(private val app: Context) {
   fun toggleMic() {
     mixer.micMuted = !mixer.micMuted
     micMuted = mixer.micMuted
+    val media = layers.any { it.kind.media && it.visible }
+    message = when {
+      !micMuted -> "麥克風已開啟"
+      media && !mediaMuted -> "麥克風已靜音，影片、音樂的聲音照常送出"
+      else -> "麥克風已靜音"
+    }
+  }
+
+  /** 影片、音樂靜音：不影響麥克風 */
+  fun toggleMedia() {
+    mixer.mediaMuted = !mixer.mediaMuted
+    mediaMuted = mixer.mediaMuted
+    message = if (mediaMuted) "影片、音樂已靜音，麥克風不受影響" else "影片、音樂的聲音已開啟"
   }
 
   /** 套用收音來源（直播中也可以換，會立刻切過去） */
@@ -1025,7 +1042,7 @@ class StreamController(private val app: Context) {
   fun onRemoteKey(code: Int): Boolean {
     if (!controls.remote) return false
     return when (code) {
-      KeyEvent.KEYCODE_VOLUME_DOWN -> { toggleMic(); message = if (micMuted) "麥克風已靜音" else "麥克風已開啟"; true }
+      KeyEvent.KEYCODE_VOLUME_DOWN -> { toggleMic(); true }
       KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE,
       KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_CAMERA -> { remoteTick++; true }
       else -> false
