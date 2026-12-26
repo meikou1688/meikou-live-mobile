@@ -18,6 +18,7 @@ import com.pedro.common.socket.java.TcpStreamSocketJava
 import com.pedro.common.ConnectChecker
 import com.pedro.common.StreamingStatsReport
 import com.pedro.common.Throughput
+import com.pedro.common.VideoCodec
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
@@ -223,6 +224,13 @@ class StreamController(private val app: Context) {
   private val audioBitrate = 128_000
   private var bitrateAdapter = newAdapter()
 
+  /** 編碼器現在照哪個格式準備好 */
+  private var plan = EncodePlan()
+
+  private fun canH265(q: Quality = quality) = EncoderCaps.supportsH265(q.outWidth, q.outHeight, q.fps)
+
+  private fun platformPlan() = EncodePlan.forPlatforms(quality.codec, enabledDestinations.map { it.platform }, canH265())
+
   private fun newAdapter() = QueueAwareBitrateAdapter(quality.maxVideoBitrate + audioBitrate) {
     stream.setVideoBitrateOnFly(it - audioBitrate)
   }
@@ -232,6 +240,11 @@ class StreamController(private val app: Context) {
   fun prepare(): Boolean {
     var q = quality
     var ok = tryPrepare(q)
+    if (!ok && plan.h265) {
+      // 編碼器開不了 H.265：改用每支手機都有的 H.264
+      plan = plan.copy(h265 = false)
+      ok = tryPrepare(q)
+    }
     if (!ok && q.fps > 30) {
       q = q.copy(fps = 30)
       ok = tryPrepare(q)
@@ -286,9 +299,14 @@ class StreamController(private val app: Context) {
   }
 
   private fun tryPrepare(q: Quality): Boolean = try {
+    stream.setVideoCodec(if (plan.h265) VideoCodec.H265 else VideoCodec.H264)
+    val rotation = if (q.portrait) 90 else 0
+    val profile = if (plan.h265) -1 else EncoderCaps.avcProfile(plan.main)
     // RootEncoder：寬高用橫式數值，rotation=90 代表輸出直式
-    stream.prepareVideo(q.resolution.long, q.resolution.short, q.maxVideoBitrate, q.fps, 2,
-      if (q.portrait) 90 else 0) &&
+    fun video(profile: Int) =
+      stream.prepareVideo(q.resolution.long, q.resolution.short, q.maxVideoBitrate, q.fps, 2, rotation, profile)
+    // 有些手機說支援這個等級，實際卻開不起來：退回交給手機決定（以前的做法）
+    (video(profile) || (profile != -1 && video(-1))) &&
       stream.prepareAudio(44_100, true, audioBitrate, false, controls.noiseSuppress)
   } catch (e: IllegalArgumentException) {
     false
@@ -296,7 +314,7 @@ class StreamController(private val app: Context) {
 
   fun attachPreview(view: SurfaceView) {
     surface = view
-    if (!prepared) prepare()
+    if (!prepared) { plan = platformPlan(); prepare() }
     if (prepared && !stream.isOnPreview) stream.startPreview(view)
     syncGlOrientation()
     refreshZoomSoon()
@@ -358,7 +376,13 @@ class StreamController(private val app: Context) {
   private fun applyQuality(q: Quality) {
     quality = q
     store.saveQuality(q)
+    plan = platformPlan()
     if (!prepared && surface == null) return // 相機還沒啟動：等預覽開始時用新設定準備
+    reprepare()
+  }
+
+  /** 照目前的 quality、plan 重新準備編碼器（預覽會停一下再回來） */
+  private fun reprepare(): Boolean {
     val view = surface
     if (stream.isOnPreview) stream.stopPreview()
     stream.release()
@@ -366,6 +390,20 @@ class StreamController(private val app: Context) {
     prepare()
     if (view != null && prepared) stream.startPreview(view)
     refreshZoomSoon()
+    return prepared
+  }
+
+  /** 開始直播前把編碼器換成這一場要用的格式；換不了就回傳 false（原因寫在 message） */
+  private fun usePlan(want: EncodePlan): Boolean {
+    if (want == plan && prepared) return true
+    if (isRecording) {
+      // 錄影和直播共用編碼器，錄到一半不能換。H.264 每個目的地都收，繼續用就好
+      if (!plan.h265 || want.h265) return true
+      message = "錄影正在使用 H.265，這次的直播平台不支援。請先停止錄影再開始直播"
+      return false
+    }
+    plan = want
+    return reprepare()
   }
 
   fun updateDestination(d: Destination) {
@@ -401,6 +439,7 @@ class StreamController(private val app: Context) {
       quality.resolution == Resolution.UHD && list.any { it.platform == Platform.FACEBOOK || it.platform == Platform.TWITCH } ->
         message = "Facebook 和 Twitch 最高只收 1080p。用 4K 請只開 YouTube 或自訂伺服器，或把畫質改回 1080p"
       else -> {
+        if (link != LinkState.IDLE || !usePlan(platformPlan())) return
         if (!beginSession(Target.PLATFORM, list.joinToString("、") { it.platform.label })) return
         list.forEach { startSlot(it.platform.name, it.platform.label, it.endpoint()) }
         chat.start(list.map { it.platform }.toSet(), chatConfig)
@@ -416,6 +455,8 @@ class StreamController(private val app: Context) {
       message = "請輸入導播機的 SRT 位址，例如 srt://192.168.1.20:9001"
       return
     }
+    if (link != LinkState.IDLE) return
+    if (!usePlan(EncodePlan.forCamera(quality.codec, url, canH265()))) return
     if (!beginSession(Target.CAMERA, cameraLink.name)) return
     val streamId = cameraLink.camId.ifBlank { cameraLink.name }.ifBlank { "meikou" }
     var srtUrl = srtWithStreamId(url, streamId, cameraLink.passphrase)

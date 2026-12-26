@@ -55,6 +55,8 @@ data class Quality(
   /** 目前實際的輸出方向 */
   val portrait: Boolean = true,
   val orientation: OrientationMode = OrientationMode.AUTO,
+  /** 影像編碼：H.264／H.265（實際用哪個見 [EncodePlan]） */
+  val codec: CodecChoice = CodecChoice.AUTO,
 ) {
   /** 輸出寬高（直式時寬高對調） */
   val outWidth get() = if (portrait) resolution.short else resolution.long
@@ -139,11 +141,13 @@ class SettingsStore(context: Context) {
     fps = prefs.getInt("fps", 30),
     portrait = prefs.getBoolean("portrait", true),
     orientation = runCatching { OrientationMode.valueOf(prefs.getString("orient", "AUTO")!!) }.getOrDefault(OrientationMode.AUTO),
+    codec = runCatching { CodecChoice.valueOf(prefs.getString("codec", "AUTO")!!) }.getOrDefault(CodecChoice.AUTO),
   )
 
   fun saveQuality(q: Quality) {
     prefs.edit().putString("res", q.resolution.name).putInt("fps", q.fps)
-      .putBoolean("portrait", q.portrait).putString("orient", q.orientation.name).apply()
+      .putBoolean("portrait", q.portrait).putString("orient", q.orientation.name)
+      .putString("codec", q.codec.name).apply()
   }
 
   fun loadCameraLink() = CameraLink(
