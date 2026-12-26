@@ -111,6 +111,19 @@ fun AudioMeter(c: StreamController, modifier: Modifier = Modifier, levels: Level
   }
 }
 
+/** 直播、導播機畫面上的兩組音量標：麥克風一組、影片音樂一組；靜音的那組圖示變紅 */
+@Composable
+fun MicMediaMeters(c: StreamController, modifier: Modifier = Modifier) {
+  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    Icon(painterResource(if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic), if (c.micMuted) "麥克風已靜音" else "麥克風",
+      tint = if (c.micMuted) C.Red else C.Text, modifier = Modifier.size(14.dp))
+    AudioMeter(c, levels = c.micLevels, label = "麥克風音量")
+    Icon(painterResource(R.drawable.ic_music), if (c.mediaMuted) "影片、音樂已靜音" else "影片、音樂",
+      tint = if (c.mediaMuted) C.Red else C.Text, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+    AudioMeter(c, levels = c.mediaLevels, label = "影片、音樂音量")
+  }
+}
+
 private fun levelsFresh(at: Long) = SystemClock.elapsedRealtime() - at < 400
 
 /** 上升立刻、下降慢慢掉，比較好讀；掉到看不見就歸零，畫面才會停止重畫 */
@@ -192,13 +205,13 @@ private fun BatteryIcon(level: Int, charging: Boolean) {
   }
 }
 
-/** 橫的音量條：實際送出去的聲音 */
+/** 橫的麥克風音量條（旁邊是麥克風圖示） */
 @Composable
 private fun HMeter(c: StreamController) {
   val v = remember { mutableFloatStateOf(0f) }
   LaunchedEffect(Unit) {
     while (true) {
-      val lv = c.levels
+      val lv = c.micLevels
       val fresh = levelsFresh(lv.at)
       v.floatValue = meterStep(v.floatValue, if (fresh) Pcm.meter(max(lv.left, lv.right)) else 0f)
       kotlinx.coroutines.delay(meterDelay(fresh, v.floatValue))
