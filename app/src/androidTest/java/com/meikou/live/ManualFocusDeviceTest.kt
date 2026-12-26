@@ -62,7 +62,7 @@ class ManualFocusDeviceTest {
     fun walk(n: AccessibilityNodeInfo?) {
       if (n == null) return
       val name = (n.contentDescription ?: n.text)?.toString()?.takeIf { it.isNotBlank() } 
-        ?: if (n.isClickable) "按鈕（${words(n)}）" else null
+        ?: if (n.isClickable) words(n).trim().ifEmpty { "沒有名字的按鈕" } else null // Compose 有時把按鈕的說明放在裡面一層
       name?.let { s ->
         val r = Rect().also { n.getBoundsInScreen(it) }
         if (!r.isEmpty) out += s to r
@@ -74,9 +74,9 @@ class ManualFocusDeviceTest {
     return out
   }
 
-  private fun shown(desc: String) = nodes().any { it.first == desc }
+  private fun shown(desc: String) = nodes().any { it.first.startsWith(desc) }
 
-  private fun isMine(s: String) = s in MINE || s.startsWith("手動對焦 · ") || s.startsWith("綠色＝清楚")
+  private fun isMine(s: String) = MINE.any { s.startsWith(it) } || s.startsWith("手動對焦 · ") || s.startsWith("綠色＝清楚")
 
   /** 對焦條的每一塊都在螢幕內、不和其他東西重疊 */
   private fun check(where: String, must: List<String>) {
@@ -95,7 +95,7 @@ class ManualFocusDeviceTest {
         if (x.setIntersect(ra, rb)) assertTrue("$where：「$a」$ra 和「$b」$rb 重疊", minOf(x.width(), x.height()) <= slack)
       }
     }
-    val bar = mine.firstOrNull { it.first == BAR } ?: return
+    val bar = mine.firstOrNull { it.first.startsWith(BAR) } ?: return
     assertTrue("$where：對焦滑桿太短 ${bar.second}", bar.second.width() >= 100 * activity.resources.displayMetrics.density)
   }
 
