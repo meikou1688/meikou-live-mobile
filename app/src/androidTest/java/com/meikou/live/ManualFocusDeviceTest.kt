@@ -30,6 +30,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.roundToInt
@@ -92,7 +93,8 @@ class ManualFocusDeviceTest {
 
   /** 對焦條的每一塊都在螢幕內、不和其他東西重疊 */
   private fun check(where: String, must: List<String>) {
-    for (m in must) assertTrue("$where：找不到「$m」（focusOpen=${c.focusOpen}），畫面上有 ${nodes().map { it.first }}", waitFor(8000) { shown(m) })
+    for (m in must) if (!waitFor(8000) { focusable(); shown(m) })
+      fail("$where：找不到「$m」（focusOpen=${c.focusOpen}、manualFocusOn=${c.manualFocusOn}），畫面上有 ${nodes().map { it.first }}")
     val shot = ui.takeScreenshot()
     val screen = Rect(0, 0, shot.width, shot.height)
     // 小按鈕的可按範圍會比看得到的大一點（最多 48dp），相鄰時容許這個差
@@ -129,13 +131,15 @@ class ManualFocusDeviceTest {
     Thread.sleep(3000)
   }
 
-  /** 模擬器的相機可能是定焦，檢查版面時當成可以調；相機重開後會重讀，所以每次檢查前都設一次 */
+  /** 模擬器的相機是定焦，檢查版面時當成可以調。相機一重開（例如轉向後）就會重讀成定焦，所以等待時要一直補設 */
+  private fun focusable() = inst.runOnMainSync {
+    if (c.camInfo.minFocus <= 0f) c.camInfo = c.camInfo.copy(minFocus = 10f)
+  }
+
   private fun manualOn() {
-    inst.runOnMainSync {
-      if (c.camInfo.minFocus <= 0f) c.camInfo = c.camInfo.copy(minFocus = 10f)
-      c.setManualFocus(true)
-    }
-    assertTrue("切到手動對焦沒有生效", waitFor(3000) { c.manualFocusOn })
+    focusable()
+    inst.runOnMainSync { c.setManualFocus(true) }
+    assertTrue("切到手動對焦沒有生效", waitFor(3000) { focusable(); c.manualFocusOn })
     inst.runOnMainSync { c.focusOpen = true; c.showFocusAssist() }
   }
 
@@ -202,7 +206,7 @@ class ManualFocusDeviceTest {
       e.recycle()
       assertEquals(0.25f, c.focusPoint.first, 0.01f)
     }
-    assertTrue("讀不到預覽畫面，放大鏡沒有出現", waitFor(5000) { c.focusLoupe != null })
+    assertTrue("讀不到預覽畫面，放大鏡沒有出現", waitFor(5000) { focusable(); c.focusLoupe != null })
     assertTrue(c.manualFocusOn)
     assertEquals(0.5f, c.controls.focus, 0.001f)
     assertTrue("停止調整後放大鏡沒有關掉", waitFor(9000) { c.focusLoupe == null })
