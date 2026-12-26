@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import com.meikou.live.ui.CameraLiveOverlay
 import com.meikou.live.ui.CameraLinkSheet
 import com.meikou.live.ui.ControlsSheet
@@ -99,6 +100,7 @@ val SCREENS = listOf(
   Screen("直播中", { live() }) { c, l -> Live(c, l) },
   Screen("直播中-留言", { live(); talk() }) { c, l -> Live(c, l) },
   Screen("直播中-手動對焦", { live(); talk(); focus() }) { c, l -> Live(c, l) },
+  Screen("直播中-對焦條沒在調", { live(); talk(); focus(); focusLoupe = null }) { c, l -> Live(c, l) },
   Screen("直播中-沒有狀態列", { live(); talk(); updateControls(controls.copy(showStats = false)) }) { c, l -> Live(c, l) },
   Screen("直播中-全部收起", { live(); talk(); focus(); closeAll() }) { c, l -> Live(c, l) },
   Screen("導播機連線中", { cam() }) { c, l -> Cam(c, l) },
@@ -127,6 +129,15 @@ fun layoutProblems(root: SemanticsNode, safe: Rect, density: Float): List<String
     if ((text != null || click) && !whole) {
       val name = text ?: "按鈕(${n.children.size})"
       if (!scroll && (n.size.width - r.width > 1.5f || n.size.height - r.height > 1.5f)) out += "「$name」被切掉：看得到 ${r.width.toInt()}x${r.height.toInt()}，原本 ${n.size.width}x${n.size.height}"
+      // 文字被框壓扁或切掉（用「…」縮短的不算）
+      val lines = mutableListOf<TextLayoutResult>()
+      n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(lines)
+      lines.firstOrNull()?.takeIf { text != null && !it.isLineEllipsized(it.lineCount - 1) }?.let {
+        val p = it.multiParagraph
+        // 量到的大小會四捨五入，行距多 1–2 dp 不會切到字，都不算
+        if (p.height > n.size.height + 2 * density || (it.lineCount == 1 && p.maxIntrinsicWidth > n.size.width + 2))
+          out += "「$name」的字被切掉：需要 ${p.maxIntrinsicWidth.toInt()}x${p.height.toInt()}，只有 ${n.size.width}x${n.size.height}"
+      }
       if (r.width > 0f && r.height > 0f) {
         items += Item(name, r, path, n.id, click)
         if (r.left < safe.left - 1 || r.top < safe.top - 1 || r.right > safe.right + 1 || r.bottom > safe.bottom + 1) out += "「$name」$r 超出安全範圍 $safe"

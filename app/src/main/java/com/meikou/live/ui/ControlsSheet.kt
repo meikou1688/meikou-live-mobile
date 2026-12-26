@@ -1,5 +1,6 @@
 package com.meikou.live.ui
 
+import androidx.compose.foundation.layout.heightIn
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -155,7 +156,7 @@ fun ControlsSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit, 
 
     SectionLabel("音訊")
     Card {
-      Row(Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onMic), verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onMic), verticalAlignment = Alignment.CenterVertically) {
         Text("聲音開關、收音來源", color = C.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Text((c.mics.current?.name ?: "手機麥克風") + "  ›", color = C.Muted, fontSize = 14.sp)
       }

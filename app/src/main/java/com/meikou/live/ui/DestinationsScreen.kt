@@ -1,5 +1,6 @@
 package com.meikou.live.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -111,7 +112,7 @@ fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> U
       VSpace(22.dp)
       SectionLabel("留言與觀看人數")
       Card {
-        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
           Text("直播時在畫面上顯示留言", color = C.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
           MSwitch(c.chatConfig.show, { c.updateChat(c.chatConfig.copy(show = it)) })
         }
@@ -133,7 +134,7 @@ fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> U
       SectionLabel("收音")
       Card {
         Row(
-          Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onMic),
+          Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onMic),
           verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
         ) {
           Text("麥克風", color = C.Text, fontSize = 15.sp)
@@ -150,7 +151,7 @@ fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> U
       val ctx2 = androidx.compose.ui.platform.LocalContext.current
       Card {
         Row(
-          Modifier.fillMaxWidth().height(56.dp).clickable { lensReport = if (lensReport == null) com.meikou.live.LensReport.build(ctx2) else null },
+          Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { lensReport = if (lensReport == null) com.meikou.live.LensReport.build(ctx2) else null },
           verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
         ) {
           Text("鏡頭檢測", color = C.Text, fontSize = 15.sp)
@@ -267,7 +268,7 @@ private fun InitialBadge(text: String) {
 @Composable
 private fun ChatRow(short: String, title: String, subtitle: String, onClick: () -> Unit) {
   Row(
-    Modifier.fillMaxWidth().height(64.dp).clickable(role = Role.Button, onClick = onClick),
+    Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = onClick),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
@@ -282,7 +283,7 @@ private fun ChatRow(short: String, title: String, subtitle: String, onClick: () 
 
 @Composable
 private fun DestinationRow(d: Destination, onEdit: () -> Unit, onToggle: (Boolean) -> Unit) {
-  Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
     Row(
       Modifier.weight(1f).clickable(role = Role.Button, onClick = onEdit).padding(vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -313,7 +314,11 @@ private fun DestinationRow(d: Destination, onEdit: () -> Unit, onToggle: (Boolea
 
 @Composable
 private fun SettingRow(label: String, trailing: @Composable () -> Unit) {
-  Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+  // 字放大、選項多時放不下一行：選項換到下一行，不會把最後一個壓扁
+  FlowRow(
+    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 6.dp), itemVerticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+  ) {
     Text(label, color = C.Text, fontSize = 15.sp)
     trailing()
   }

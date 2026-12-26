@@ -179,7 +179,7 @@ fun LiveBadge(seconds: Long, retrying: Boolean, connecting: Boolean, modifier: M
     ) {
       Text(
         when { connecting -> "連線中"; retrying -> "重連中"; else -> "LIVE" },
-        color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        color = Color.White, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
       )
     }
     Text(formatTime(seconds), color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)

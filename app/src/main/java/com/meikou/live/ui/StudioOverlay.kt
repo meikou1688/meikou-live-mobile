@@ -503,11 +503,11 @@ private fun ModeTab(m: Mode, selected: Boolean, enabled: Boolean, vertical: Bool
   Box(
     Modifier.height(if (vertical) 30.dp else if (compact) 30.dp else 38.dp)
       .clickable(enabled = enabled || selected, role = Role.Tab, onClick = onClick)
-      .padding(horizontal = 4.dp),
+      .padding(horizontal = if (vertical) 1.dp else 4.dp),
     contentAlignment = Alignment.Center,
   ) {
     if (vertical) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.size(5.dp).clip(CircleShape).background(if (selected) accent else Color.Transparent))
         Text(m.label, color = if (selected) C.Text else C.Dim, fontSize = 12.sp, maxLines = 1, softWrap = false,
           fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
@@ -572,6 +572,6 @@ private fun RecPill(seconds: Long, modifier: Modifier) {
     horizontalArrangement = Arrangement.spacedBy(5.dp),
   ) {
     Box(Modifier.size(6.dp).clip(CircleShape).background(C.Red))
-    Text("REC ${formatTime(seconds)}", color = C.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    Text("REC ${formatTime(seconds)}", color = C.Text, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
   }
 }

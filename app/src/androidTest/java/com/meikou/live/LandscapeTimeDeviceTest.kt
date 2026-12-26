@@ -6,12 +6,9 @@ import android.content.Intent
 import android.graphics.Rect
 import android.os.ParcelFileDescriptor
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.activity.compose.setContent
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.meikou.live.ui.LayerStrip
-import com.meikou.live.ui.LiveOverlay
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,7 +16,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 橫式錄影、直播時，左上的時間和狀態列不能蓋到圖層快捷列（圖層很多、系統字放大時也一樣） */
+/** 開真的 APP 橫式錄影：時間和狀態列不能蓋到圖層快捷列（圖層很多、系統字放大時也一樣）。其他畫面見 ScreenLayoutDeviceTest */
 @RunWith(AndroidJUnit4::class)
 class LandscapeTimeDeviceTest {
   private val inst = InstrumentationRegistry.getInstrumentation()
@@ -53,6 +50,7 @@ class LandscapeTimeDeviceTest {
     return out
   }
 
+  private fun window() = Rect().also { ui.rootInActiveWindow?.getBoundsInScreen(it) }
   private fun strip() = bounds { it == "收起" || it == "清畫面" || it == "新增" || it.contains("長按拖曳可調整上下層") }
   private fun time() = bounds { TIME.matches(it) }
   private fun stats() = bounds { it == "關閉狀態列" }
@@ -71,6 +69,7 @@ class LandscapeTimeDeviceTest {
     for (p in listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
       ui.grantRuntimePermission(app.packageName, p)
     ui.setRotation(UiAutomation.ROTATION_FREEZE_90)
+    Thread.sleep(1000) // 字級改變會重開畫面，等系統套用完再開 APP
     activity = inst.startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
     inst.runOnMainSync {
       c = ViewModelProvider(activity)[MainViewModel::class.java].controller
@@ -78,16 +77,18 @@ class LandscapeTimeDeviceTest {
       repeat(8) { c.addLogo() }
       added += c.layers.map { it.id }.filter { it !in before }
       c.stripOpen = true
+      c.updateQuality(c.quality.copy(orientation = OrientationMode.LANDSCAPE))
       c.updateControls(c.controls.copy(showStats = true))
     }
-    assertTrue("沒有轉成橫式", waitFor(8000) { activity.resources.displayMetrics.run { widthPixels > heightPixels } })
+    // 看畫面上實際的視窗，不看 activity（系統可能重開過畫面，手上這個就是舊的）
+    assertTrue("沒有轉成橫式：${window()}", waitFor(15000) { window().run { width() > height() } })
   }
 
   @After fun restore() {
     if (::c.isInitialized) inst.runOnMainSync {
       if (c.isRecording) c.toggleRecord()
-      c.chat.messages.clear()
       added.forEach { c.removeLayer(it) }
+      c.updateQuality(c.quality.copy(orientation = OrientationMode.AUTO))
     }
     shell("settings put system font_scale 1.0")
     ui.setRotation(UiAutomation.ROTATION_UNFREEZE)
@@ -100,18 +101,6 @@ class LandscapeTimeDeviceTest {
     inst.runOnMainSync { c.toggleRecord() }
     assertTrue("沒有開始錄影：${c.message}", waitFor(5000) { c.isRecording })
     check("橫式錄影")
-  }
-
-  /** 不用真的連到平台，直接把直播畫面放上來；留言塞滿時也不能擠掉圖層 */
-  @Test fun liveTimeDoesNotCoverLayers() {
-    inst.runOnMainSync {
-      repeat(6) { c.chat.messages.add(ChatMessage("t$it", ChatSource.YOUTUBE, "觀眾$it", "很長的留言".repeat(20))) }
-      activity.setContent {
-        LiveOverlay(c, landscape = true, onEffects = {}, onEnd = {},
-          strip = { m -> LayerStrip(c, onEditLayer = {}, onOpenLayers = { _, _ -> }, modifier = m) })
-      }
-    }
-    check("橫式直播")
   }
 
   private companion object { val TIME = Regex("(REC )?\\d\\d:\\d\\d:\\d\\d") }

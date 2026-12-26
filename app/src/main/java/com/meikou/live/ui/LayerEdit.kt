@@ -122,7 +122,7 @@ fun LayerEditOverlay(c: StreamController, id: String, onDone: () -> Unit) {
       EditChip("打開工具") { open = true }
       EditChip("完成", primary = true, onClick = onDone)
     } else Column(bar, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text("${layer.name} · 單指拖曳、兩指縮放", color = C.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+      Text("單指拖曳移動 · 兩指縮放", color = C.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(C.Glass).padding(horizontal = 14.dp, vertical = 5.dp))
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         EditChip("滿版") {

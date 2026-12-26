@@ -104,13 +104,14 @@ fun LiveOverlay(
         Modifier.horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
+        // 有問題的平台排最前面，收起時也留著，斷線一定看得到
+        c.slots.values.forEach { if (it.state != SlotState.LIVE) SlotPill(it) }
         if (c.infoOpen) {
           GlassIcon(R.drawable.ic_moon, "螢幕變暗省電", onDim, size = 34.dp)
           MicMediaMeters(c)
           if (!c.controls.showStats) ViewersPill(c)
         }
-        // 收起時只留有問題的平台，斷線一定看得到
-        c.slots.values.forEach { if (c.infoOpen || it.state != SlotState.LIVE) SlotPill(it) }
+        if (c.infoOpen) c.slots.values.forEach { if (it.state == SlotState.LIVE) SlotPill(it) }
         if (!c.controls.showStats && (c.infoOpen || !c.networkOk)) NetworkPill(c)
       }
     }
