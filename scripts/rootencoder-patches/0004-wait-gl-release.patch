@@ -1,0 +1,43 @@
+停止時等 GL 執行緒真的收完再繼續
+
+原本只等 100 毫秒就往下走。手機忙的時候收尾還沒做完，接著的第二次 stop（停止錄影後重新準備編碼器、
+關掉 APP）會在另一條執行緒同時再收一次同一組 EGL 畫面，記憶體重複釋放，整個 APP 當掉
+（模擬器上的紀錄：SurfaceManager.release → eglDestroySurface → Scudo invalid chunk state）。
+另外，收尾還在排隊時會被 shutdownNow 直接丟掉，改成補做。
+
+diff --git a/library/src/main/java/com/pedro/library/view/GlStreamInterface.kt b/library/src/main/java/com/pedro/library/view/GlStreamInterface.kt
+index 5ecf9f0..882b855 100644
+--- a/library/src/main/java/com/pedro/library/view/GlStreamInterface.kt
++++ b/library/src/main/java/com/pedro/library/view/GlStreamInterface.kt
+@@ -48,6 +48,7 @@ import java.util.concurrent.BlockingQueue
+ import java.util.concurrent.ConcurrentHashMap
+ import java.util.concurrent.ExecutorService
+ import java.util.concurrent.LinkedBlockingQueue
++import java.util.concurrent.TimeUnit
+ import java.util.concurrent.atomic.AtomicBoolean
+ import kotlin.math.max
+ 
+@@ -237,9 +238,22 @@ class GlStreamInterface(private val context: Context): OnFrameAvailableListener,
+     threadQueue.clear()
+     val executor = this.executor
+     if (executor != null) {
+-      executor.secureSubmit(100) { releaseSurfaceManagers() }
++      //The GL thread could need more than 100ms if the device is busy. Wait until it really finishes before
++      //returning, or the next stop/start touches the same EGL surfaces at the same time (native double free).
++      val released = AtomicBoolean(false)
++      executor.secureSubmit(100) {
++        releaseSurfaceManagers()
++        released.set(true)
++      }
+       executor.shutdownNow()
++      try {
++        executor.awaitTermination(2, TimeUnit.SECONDS)
++      } catch (_: InterruptedException) {
++        Thread.currentThread().interrupt()
++      }
+       this.executor = null
++      //shutdownNow discards the release if it was still queued
++      if (!released.get() && executor.isTerminated) releaseSurfaceManagers()
+     } else releaseSurfaceManagers()
+   }
+ 
