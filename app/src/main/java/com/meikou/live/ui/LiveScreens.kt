@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -127,18 +129,24 @@ fun LiveOverlay(
     BoxWithConstraints(Modifier.fillMaxSize()) {
       // 右側五個按鈕：放不下文字時只顯示圖示
       val labels = maxHeight >= labeledColumnHeight(6, 6.dp, extra = 24.dp)
-      Box(Modifier.padding(16.dp)) { header() }
-      // 下方：留言＋圖層快捷列，右邊是變焦
-      Row(
-        Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 104.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (showChat) ChatPanel(c, Modifier.widthIn(max = 340.dp))
-          FocusBar(c)
-          strip(Modifier)
+      Column(Modifier.fillMaxSize()) {
+        Box(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)) { header() }
+        // 下方：留言＋圖層快捷列，右邊是變焦。只用時間、狀態列以下的空間，不會和上面疊在一起
+        Row(
+          Modifier.weight(1f).fillMaxWidth().padding(start = 12.dp, end = 104.dp, bottom = 12.dp),
+          verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 留言只用剩下的高度，放不下時留最新的，不會把圖層快捷列擠掉
+            if (showChat) ChatPanel(
+              c, Modifier.weight(1f, fill = false).clipToBounds()
+                .wrapContentHeight(Alignment.Bottom, unbounded = true).widthIn(max = 340.dp),
+            )
+            FocusBar(c)
+            strip(Modifier)
+          }
+          ZoomChips(c)
         }
-        ZoomChips(c)
       }
       Column(
         Modifier.align(Alignment.CenterEnd).width(92.dp).fillMaxHeight()

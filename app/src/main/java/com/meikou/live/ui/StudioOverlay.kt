@@ -227,19 +227,27 @@ fun StudioOverlay(
         }
         // 上方置中（以整個畫面為準）：圖層鍵＋平台／畫質＋翻轉；打開圖層快捷列時蓋過平台那一顆
         val endGap = if (collapsed) 40.dp else 92.dp
-        Row(
-          Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 6.dp, start = 120.dp, end = 120.dp),
-          verticalAlignment = Alignment.Top,
-          horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        // 錄影時間和狀態列排在這一排「下面」：由排版決定位置，系統字放大、圖層很多時也不會蓋到圖層按鈕
+        Column(
+          Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 6.dp),
+          horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          Box(Modifier.weight(1f, fill = false)) { strip(Modifier) }
-          if (!c.stripOpen) {
-            SelectorPill(info.pill, onPill, Modifier.weight(1f, fill = false).padding(top = 4.dp), compact = true)
-            GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera, size = 40.dp)
+          Row(
+            Modifier.fillMaxWidth().padding(horizontal = 120.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+          ) {
+            Box(Modifier.weight(1f, fill = false)) { strip(Modifier) }
+            if (!c.stripOpen) {
+              SelectorPill(info.pill, onPill, Modifier.weight(1f, fill = false).padding(top = 4.dp), compact = true)
+              GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera, size = 40.dp)
+            }
+          }
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (c.isRecording) RecBadge(c, Modifier)
+            StatsBar(c)
           }
         }
-        StatsBar(c, Modifier.align(Alignment.TopCenter).padding(top = if (c.stripOpen) 76.dp else 52.dp))
-        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopStart).padding(start = 62.dp, top = 14.dp))
         FocusBar(c, Modifier.align(Alignment.BottomCenter).padding(start = 64.dp, end = endGap + 8.dp, bottom = 56.dp))
         // 最下面一排：狀態（太長會變成「…」，不會擠到變焦）和變焦
         Row(
@@ -543,7 +551,7 @@ private fun SquareButton(icon: Int, desc: String, onClick: () -> Unit, size: Int
 
 @Composable
 private fun RecBadge(c: StreamController, modifier: Modifier) {
-  // 音量看上方狀態列；這裡只顯示錄影時間，縮小放左上角
+  // 音量看上方狀態列；這裡只顯示錄影時間（直式在左上角，橫式在狀態列左邊）
   RecPill(c.recSeconds, modifier)
 }
 
