@@ -19,16 +19,3 @@
      if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
        EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE,
            EGL14.EGL_NO_CONTEXT);
---- a/library/src/main/java/com/pedro/library/view/GlStreamInterface.kt
-+++ b/library/src/main/java/com/pedro/library/view/GlStreamInterface.kt
-@@ -237,7 +237,9 @@
-     threadQueue.clear()
-     val executor = this.executor
-     if (executor != null) {
--      executor.secureSubmit(100) { releaseSurfaceManagers() }
-+      // Meikou: it returns as soon as it is released. With 100 ms a slow phone started the next render while
-+      // the old one was still releasing the same surfaces
-+      executor.secureSubmit(2000) { releaseSurfaceManagers() }
-       executor.shutdownNow()
-       this.executor = null
-     } else releaseSurfaceManagers()
