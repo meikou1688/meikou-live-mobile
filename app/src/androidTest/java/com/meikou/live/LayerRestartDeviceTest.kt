@@ -86,7 +86,8 @@ class LayerRestartDeviceTest {
     checkDrawn("離開前", 3)
     ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
     assertTrue("預覽沒有停下來", waitFor(10000) { !gl.isRunning })
-    app.startActivity(app.packageManager.getLaunchIntentForPackage(app.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    // 用系統指令開，不受「背景不能開畫面」的限制；和點桌面圖示一樣會回到原本的畫面
+    ui.executeShellCommand("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${activity.componentName.flattenToShortString()}").close()
     assertTrue("預覽沒有回來", waitFor(15000) { gl.isRunning })
     checkDrawn("回來後", 3)
     main { addLogos(1) }
