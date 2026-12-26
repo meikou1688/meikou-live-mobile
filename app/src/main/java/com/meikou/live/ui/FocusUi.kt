@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,7 +92,8 @@ fun FocusBar(c: StreamController, landscape: Boolean, modifier: Modifier = Modif
   }
   if (landscape) {
     Row(modifier.widthIn(max = 560.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Loupe(c, 84.dp)
+      // 沒有放大鏡時只留寬度、什麼都不畫，不擋畫面也不擋點擊
+      if (c.focusLoupe != null) Loupe(c, 84.dp) else Spacer(Modifier.width(84.dp))
       FocusSlider(c, Modifier.weight(1f))
     }
   } else {
@@ -103,16 +106,12 @@ fun FocusBar(c: StreamController, landscape: Boolean, modifier: Modifier = Modif
 
 @Composable
 private fun Loupe(c: StreamController, size: Dp) {
-  val img = c.focusLoupe
-  Box(
-    Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(Color(0xB80E0F12))
-      .border(1.5.dp, if (img != null) Color.White else C.Border, RoundedCornerShape(16.dp))
-      .clickable(role = Role.Button) { c.showFocusAssist() }.semantics { contentDescription = "對焦放大鏡" },
-    contentAlignment = Alignment.Center,
+  val img = c.focusLoupe ?: return
+  Canvas(
+    Modifier.size(size).clip(RoundedCornerShape(16.dp)).border(1.5.dp, Color.White, RoundedCornerShape(16.dp))
+      .semantics { contentDescription = "對焦放大鏡" },
   ) {
-    if (img != null) Canvas(Modifier.fillMaxSize()) {
-      drawImage(img, dstSize = IntSize(this.size.width.roundToInt(), this.size.height.roundToInt()), filterQuality = FilterQuality.None)
-    } else Text("放大", color = C.Muted, fontSize = 12.sp)
+    drawImage(img, dstSize = IntSize(this.size.width.roundToInt(), this.size.height.roundToInt()), filterQuality = FilterQuality.None)
   }
 }
 
