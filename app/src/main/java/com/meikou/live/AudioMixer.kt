@@ -35,7 +35,7 @@ class AudioMixer : CustomAudioEffect() {
   val mediaLevels = Levels()
 
   /** 麥克風的音量和變聲 */
-  val fx = VoiceFx()
+  val fx = VoiceFx(AUDIO_RATE)
 
   override fun process(pcmBuffer: ByteArray): ByteArray {
     if (micMuted || micHold) pcmBuffer.fill(0) else fx.process(pcmBuffer)
@@ -166,7 +166,7 @@ class PcmTrack(
   private val clockMs: (() -> Long)?,
   private val onEnded: () -> Unit,
 ) {
-  private val outRate = 44_100
+  private val outRate = AUDIO_RATE
   private val ring = ShortArray(outRate * 2 * 2)   // 約 2 秒立體聲
   private var readPos = 0L
   private var writePos = 0L

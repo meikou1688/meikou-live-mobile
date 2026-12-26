@@ -9,6 +9,9 @@ import android.os.Build
 /** 使用者選的影像編碼 */
 enum class CodecChoice(val label: String) { AUTO("自動"), H264("H.264"), H265("H.265") }
 
+/** 收音、混音、編碼都用這個取樣率：手機和導播機原生都是 48 kHz，不用來回轉換 */
+const val AUDIO_RATE = 48_000
+
 /**
  * 這一場要用的影像格式。只有一個編碼器同時送給所有目的地，所以要選每個目的地都收得下的。
  *
@@ -20,14 +23,21 @@ data class EncodePlan(
   val h265: Boolean = false,
   /** H.264 用 Main（Facebook 的建議設定），否則用壓縮效率更好的 High */
   val main: Boolean = false,
+  /**
+   * 聲音的位元率。傳到導播機的聲音推流前還會再壓一次，要留多一點細節；
+   * Facebook 最多收 128 kbps（依 OBS 的平台設定），YouTube 最多 160 kbps。
+   */
+  val audioBitrate: Int = 160_000,
 ) {
   companion object {
     fun forCamera(choice: CodecChoice, url: String, canH265: Boolean) =
-      EncodePlan(h265 = canH265 && choice != CodecChoice.H264 && url.trim().startsWith("srt://", ignoreCase = true))
+      EncodePlan(h265 = canH265 && choice != CodecChoice.H264 && url.trim().startsWith("srt://", ignoreCase = true),
+        audioBitrate = 192_000)
 
     fun forPlatforms(choice: CodecChoice, platforms: Collection<Platform>, canH265: Boolean) = EncodePlan(
       h265 = canH265 && choice == CodecChoice.H265 && platforms.isNotEmpty() && platforms.all { it == Platform.YOUTUBE },
       main = Platform.FACEBOOK in platforms,
+      audioBitrate = if (Platform.FACEBOOK in platforms) 128_000 else 160_000,
     )
   }
 }

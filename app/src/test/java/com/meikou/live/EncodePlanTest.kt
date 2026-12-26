@@ -34,6 +34,12 @@ class EncodePlanTest {
     assertFalse(EncodePlan.forPlatforms(CodecChoice.AUTO, listOf(Platform.YOUTUBE), true).main)
   }
 
+  @Test fun audioBitrateFitsEachDestination() {
+    assertEquals(192_000, EncodePlan.forCamera(CodecChoice.AUTO, srt, true).audioBitrate)
+    assertEquals(160_000, EncodePlan.forPlatforms(CodecChoice.AUTO, listOf(Platform.YOUTUBE), true).audioBitrate)
+    assertEquals(128_000, EncodePlan.forPlatforms(CodecChoice.AUTO, listOf(Platform.YOUTUBE, Platform.FACEBOOK), true).audioBitrate)
+  }
+
   @Test fun picksBestProfileEveryEncoderSupports() {
     val full = setOf(AVCProfileBaseline, AVCProfileMain, AVCProfileHigh)
     val old = setOf(AVCProfileBaseline, AVCProfileMain)

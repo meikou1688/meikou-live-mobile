@@ -45,8 +45,8 @@ class AudioMixerDeviceTest {
     val out = ArrayList<Float>()
     val t0 = SystemClock.elapsedRealtime()
     var i = 0
-    while (i * 1024L * 1000 / 44_100 < ms) {
-      val wait = t0 + i * 1024L * 1000 / 44_100 - SystemClock.elapsedRealtime()
+    while (i * 1024L * 1000 / AUDIO_RATE < ms) {
+      val wait = t0 + i * 1024L * 1000 / AUDIO_RATE - SystemClock.elapsedRealtime()
       if (wait > 0) Thread.sleep(wait)
       val buf = ByteArray(chunk)
       for (k in 0 until chunk / 2) VoiceFx.put(buf, k, if (k / 2 % 100 < 50) micPeak else -micPeak)
