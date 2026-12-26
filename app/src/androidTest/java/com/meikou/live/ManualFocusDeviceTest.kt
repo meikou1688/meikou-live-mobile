@@ -53,10 +53,12 @@ class ManualFocusDeviceTest {
     val out = mutableListOf<Pair<String, Rect>>()
     fun walk(n: AccessibilityNodeInfo?) {
       if (n == null) return
-      (n.contentDescription ?: n.text)?.toString()?.takeIf { it.isNotBlank() }?.let { s ->
+      val name = (n.contentDescription ?: n.text)?.toString()?.takeIf { it.isNotBlank() } ?: if (n.isClickable) "沒有名字的按鈕" else null
+      name?.let { s ->
         val r = Rect().also { n.getBoundsInScreen(it) }
         if (!r.isEmpty) out += s to r
       }
+      if (n.isClickable) return // 按鈕裡的字和圖示是按鈕的一部分，不另外算
       for (i in 0 until n.childCount) walk(n.getChild(i))
     }
     walk(ui.rootInActiveWindow)
@@ -191,7 +193,6 @@ class ManualFocusDeviceTest {
     const val BAR = "手動對焦，左邊遠、右邊近"
     const val CLOSE = "收起對焦條"
     const val OPEN = "手動對焦中，點一下打開對焦條"
-    val MINE = setOf(BAR, CLOSE, OPEN, "對焦放大鏡", "回到自動對焦", "對焦往遠一點", "對焦往近一點",
-      "＋", "−", "AF", "MF") // 後面四個是按鈕裡的字，會和按鈕本身分開回報
+    val MINE = setOf(BAR, CLOSE, OPEN, "對焦放大鏡", "回到自動對焦", "對焦往遠一點", "對焦往近一點")
   }
 }
