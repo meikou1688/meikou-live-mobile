@@ -19,6 +19,8 @@ class AudioMixer : CustomAudioEffect() {
   @Volatile var micMuted = false
   /** 影片、音樂靜音（和麥克風分開） */
   @Volatile var mediaMuted = false
+  /** 播備用影片時暫時關掉麥克風（多半正在講別的電話），不動使用者自己的靜音設定 */
+  @Volatile var micHold = false
   private val tracks = CopyOnWriteArrayList<PcmTrack>()
   private var scratch = ShortArray(0)
 
@@ -36,7 +38,7 @@ class AudioMixer : CustomAudioEffect() {
   val fx = VoiceFx(AUDIO_RATE)
 
   override fun process(pcmBuffer: ByteArray): ByteArray {
-    if (micMuted) pcmBuffer.fill(0) else fx.process(pcmBuffer)
+    if (micMuted || micHold) pcmBuffer.fill(0) else fx.process(pcmBuffer)
     val now = android.os.SystemClock.elapsedRealtime()
     val (ml, mr) = Pcm.peaks(pcmBuffer, stereo = true)
     micLevels.set(ml, mr, now)

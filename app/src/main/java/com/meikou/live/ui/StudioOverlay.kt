@@ -173,7 +173,7 @@ fun StudioOverlay(
           .padding(bottom = if (collapsed) 54.dp else with(density) { panelH.toDp() } + 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        FocusBar(c, Modifier.padding(horizontal = 12.dp))
+        FocusBar(c, false, Modifier.padding(horizontal = 12.dp))
         ZoomChips(c)
         Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) { strip(Modifier) }
       }
@@ -240,7 +240,7 @@ fun StudioOverlay(
         }
         StatsBar(c, Modifier.align(Alignment.TopCenter).padding(top = if (c.stripOpen) 76.dp else 52.dp))
         if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopStart).padding(start = 62.dp, top = 14.dp))
-        FocusBar(c, Modifier.align(Alignment.BottomCenter).padding(start = 64.dp, end = endGap + 8.dp, bottom = 56.dp))
+        FocusBar(c, true, Modifier.align(Alignment.BottomCenter).padding(start = 64.dp, end = endGap + 8.dp, bottom = 56.dp))
         // 最下面一排：狀態（太長會變成「…」，不會擠到變焦）和變焦
         Row(
           Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.dp, bottom = 12.dp, end = endGap + 8.dp),

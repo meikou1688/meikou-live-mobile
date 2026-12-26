@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -104,12 +106,16 @@ fun LiveOverlay(
   val showChat = c.chatConfig.show && (c.chat.messages.isNotEmpty() || c.chat.status.isNotEmpty())
 
   if (!landscape) {
-    Box(Modifier.fillMaxSize()) {
-      Box(Modifier.padding(16.dp)) { header() }
-      Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        FocusBar(c, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
+    Column(Modifier.fillMaxSize()) {
+      Box(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)) { header() }
+      // 只用時間、狀態列以下的空間；留言用剩下的高度，放不下時留最新的，不會往上疊到其他東西
+      Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+        FocusBar(c, false, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
         ZoomChips(c, Modifier.padding(bottom = 10.dp))
-        if (showChat) ChatPanel(c, Modifier.padding(start = 12.dp, end = 72.dp, bottom = 10.dp).fillMaxWidth())
+        if (showChat) ChatPanel(
+          c, Modifier.weight(1f, fill = false).clipToBounds().wrapContentHeight(Alignment.Bottom, unbounded = true)
+            .padding(start = 12.dp, end = 72.dp, bottom = 10.dp).fillMaxWidth(),
+        )
         Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) { strip(Modifier) }
         Row(
           Modifier.fillMaxWidth()
@@ -135,7 +141,7 @@ fun LiveOverlay(
       ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           if (showChat) ChatPanel(c, Modifier.widthIn(max = 340.dp))
-          FocusBar(c)
+          FocusBar(c, true)
           strip(Modifier)
         }
         ZoomChips(c)
@@ -283,7 +289,7 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
       ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(if (linkOk) C.Green else Amber))
         Column {
-          Text(linkText, color = C.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+          Text(linkText, color = C.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
           health?.let { h ->
             Text(
               h.short, fontSize = 11.sp, maxLines = 1,
@@ -296,7 +302,7 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
     val buttons: @Composable () -> Unit = {
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-          Modifier.height(44.dp).clip(RoundedCornerShape(22.dp))
+          Modifier.weight(1f, fill = false).height(44.dp).clip(RoundedCornerShape(22.dp))
             .background(if (c.aeAfLocked) C.Blue else Color(0xB80E0F12))
             .clickable(role = Role.Switch, onClick = c::toggleAeAfLock)
             .semantics { contentDescription = "鎖定對焦與曝光" }
@@ -305,7 +311,7 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           Icon(painterResource(R.drawable.ic_focus_lock), null, tint = Color.White, modifier = Modifier.size(18.dp))
-          Text(if (c.aeAfLocked) "AE/AF 已鎖定" else "AE/AF 鎖定", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+          Text(if (c.aeAfLocked) "AE/AF 已鎖定" else "AE/AF 鎖定", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // 連導播機時沒有控制面板，在這裡切換手動對焦
         if (c.camInfo.minFocus > 0f) Box(
@@ -319,15 +325,25 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
       }
     }
     if (landscape) {
-      Box(Modifier.align(Alignment.BottomStart).padding(18.dp)) { info() }
-      Box(Modifier.align(Alignment.BottomEnd).padding(18.dp)) { buttons() }
-      FocusBar(c, Modifier.align(Alignment.BottomCenter).padding(bottom = 74.dp))
+      Column(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        FocusBar(c, true)
+        Row(
+          Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Box(Modifier.weight(1f).padding(end = 12.dp)) { info() } // 太長時縮短文字，不會疊到右邊按鈕
+          buttons()
+        }
+      }
     } else {
       Column(
         Modifier.align(Alignment.BottomCenter).padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) { FocusBar(c); info(); buttons() }
+      ) { FocusBar(c, false); info(); buttons() }
     }
   }
 }

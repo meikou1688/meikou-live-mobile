@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meikou.live.BackupMedia
 import com.meikou.live.CallDecliner
 import com.meikou.live.Controls
 import com.meikou.live.LayerKind
@@ -318,6 +319,24 @@ private fun LiveGuardCard(c: StreamController, k: Controls, set: (Controls) -> U
       ToggleLine("直播中自動拒接電話", "所有一般來電都會直接掛斷；LINE 等 APP 的通話不能代為拒接", k.declineCalls) {
         if (it && !c.callDecliner.allowed) callPermission.launch(CallDecliner.PERMISSIONS) else set(k.copy(declineCalls = it))
       }
+    }
+    Divider()
+    val b = k.backup
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) c.setBackupMedia(it, video = true) }
+    val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) c.setBackupMedia(it, video = false) }
+    ToggleLine("相機中斷時播備用影片", "相機被視訊電話等 APP 拿走太久時，直播自動改播影片或音樂，恢復後自動切回", b.on) {
+      set(k.copy(backup = b.copy(on = it)))
+    }
+    if (b.on) {
+      Text(if (b.uri.isBlank()) "還沒選檔案，會顯示「訊號中斷」圖卡" else "${if (b.video) "影片" else "音樂"}：${b.name}",
+        color = C.Text, fontSize = 13.sp, maxLines = 1)
+      Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrimaryButton("選影片", { videoPicker.launch(arrayOf("video/*")) }, Modifier.weight(1f), bg = C.Surface2, fg = C.Text)
+        PrimaryButton("選音樂", { musicPicker.launch(arrayOf("audio/*")) }, Modifier.weight(1f), bg = C.Surface2, fg = C.Text)
+      }
+      Text("中斷多久後播放", color = C.Muted, fontSize = 13.sp)
+      ChipRow(BackupMedia.SECONDS.map { it to "$it 秒" }, b.seconds) { set(k.copy(backup = b.copy(seconds = it))) }
+      Hint("播放時麥克風會暫時關閉。手機自己沒有網路時，備用影片也送不出去；傳到導播機時，請在電腦版設定「斷線備用影片」。")
     }
     Divider()
     val app = Uri.fromParts("package", context.packageName, null)
