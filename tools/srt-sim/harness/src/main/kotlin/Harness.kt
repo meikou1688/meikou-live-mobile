@@ -10,6 +10,7 @@ fun main(args: Array<String>) {
   if (args[0] == "app") return appMain(args.drop(1).toTypedArray())
   if (args[0] == "rtmp") return rtmpMain(args.drop(1).toTypedArray())
   if (args[0] == "weak") return weakMain(args.drop(1).toTypedArray())
+  if (args[0] == "audio") return audioMain(args.drop(1).toTypedArray())
   val url = args[0]
   val data = File(args[1]).readBytes()
   val fps = args.getOrNull(2)?.toInt() ?: 30

@@ -152,7 +152,7 @@ class LinearResampler(private val inRate: Int, private val outRate: Int, private
 }
 
 /**
- * 從影片或音樂檔解碼出 44.1kHz 立體聲 PCM，放進緩衝區給混音器讀。
+ * 從影片或音樂檔解碼出 48 kHz（AUDIO_RATE）立體聲 PCM，放進緩衝區給混音器讀。
  * clockMs 是「現在應該播到哪裡」（影片用畫面播放的位置），差太多（例如沒在直播時沒被讀取）
  * 就跳到正確位置，保持聲音和畫面同步。音樂傳 null：開始直播／錄影送出聲音時才從頭播。
  */

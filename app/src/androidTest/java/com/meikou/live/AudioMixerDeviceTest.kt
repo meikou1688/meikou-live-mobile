@@ -14,7 +14,7 @@ import java.io.File
 
 /**
  * 用真的影片檔、真的 Android 解碼器確認：麥克風和影片的聲音互不影響。
- * 麥克風用一段固定的假聲音代替，照直播的速度（44.1kHz 立體聲）一段一段送進混音器。
+ * 麥克風用一段固定的假聲音代替，照直播的速度（48 kHz 立體聲）一段一段送進混音器。
  */
 @RunWith(AndroidJUnit4::class)
 class AudioMixerDeviceTest {
@@ -23,7 +23,7 @@ class AudioMixerDeviceTest {
   private val mixer = AudioMixer()
   private lateinit var file: File
 
-  private val chunk = 4096            // 1024 個立體聲影格，約 23 毫秒
+  private val chunk = 4096            // 1024 個立體聲影格，約 21 毫秒
   private val micPeak = 3277          // 約 0.1
 
   @Before fun copyClip() {
