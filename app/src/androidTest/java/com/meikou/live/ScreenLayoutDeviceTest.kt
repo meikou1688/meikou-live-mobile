@@ -1,6 +1,7 @@
 package com.meikou.live
 
 import android.app.Application
+import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,8 +28,11 @@ import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.meikou.live.ui.MeikouTheme
+import org.junit.AfterClass
 import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,6 +73,8 @@ class ScreenLayoutDeviceTest {
       }
     }
     val bad = StringBuilder()
+    val screen = rule.runOnUiThread { ApplicationProvider.getApplicationContext<Application>().resources.displayMetrics }
+    assertTrue("螢幕沒有變大：$screen", screen.widthPixels / screen.density > 915)
     for (p in phones) for (land in listOf(false, true)) for (s in SCREENS) {
       rule.runOnUiThread { c.resetScreen(); s.set(c); case = Case(p, land, s) }
       rule.mainClock.advanceTimeBy(1500)
@@ -82,5 +88,16 @@ class ScreenLayoutDeviceTest {
     }
     rule.runOnUiThread { c.layers.filter { it.id !in before }.forEach { c.removeLayer(it.id) }; c.release() }
     assertTrue("版面有問題：$bad", bad.isEmpty())
+  }
+
+  /** 模擬器預設螢幕只有 320x640，畫面會被縮到失真、量不準；換成放得下每一種手機的大螢幕（960dp，和真的手機差不多細） */
+  companion object {
+    private fun shell(cmd: String) = ParcelFileDescriptor.AutoCloseInputStream(
+      InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd),
+    ).use { it.readBytes() }
+
+    @BeforeClass @JvmStatic fun bigScreen() { shell("wm size 2400x2400"); shell("wm density 400"); Thread.sleep(2000) }
+
+    @AfterClass @JvmStatic fun restore() { shell("wm density reset"); shell("wm size reset"); Thread.sleep(1000) }
   }
 }

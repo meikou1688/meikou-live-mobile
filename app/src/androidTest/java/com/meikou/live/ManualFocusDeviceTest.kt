@@ -4,10 +4,10 @@ import android.Manifest
 import android.app.UiAutomation
 import android.content.Intent
 import android.graphics.Rect
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.view.MotionEvent
-import android.view.accessibility.AccessibilityNodeInfo
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,6 +32,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.roundToInt
 
 /**
  * 在真的 Android 上開 APP，直式和橫式都檢查：手動對焦條、放大鏡在畫面內，
@@ -49,27 +55,34 @@ class ManualFocusDeviceTest {
     return ok()
   }
 
-  /** 按鈕裡面的字，出錯時才知道是哪一顆 */
-  private fun words(n: AccessibilityNodeInfo): String = (0 until n.childCount).mapNotNull { n.getChild(it) }
-    .joinToString(" ") { (it.contentDescription ?: it.text)?.toString() ?: words(it) }
-
-  /** 畫面上有文字或說明的東西和它的位置 */
+  /**
+   * 畫面上有文字或說明的東西和它的位置。
+   * 直接讀 Compose 現在的畫面，不經過無障礙服務：模擬器忙的時候，那邊會一直給舊的內容（新的按鈕讀不到、消失的還在）。
+   */
   private fun nodes(): List<Pair<String, Rect>> {
-    // 系統會記住上一次讀到的畫面；不清掉的話，畫面已經變了還是讀到舊的
-    if (Build.VERSION.SDK_INT >= 34) ui.clearCache()
     val out = mutableListOf<Pair<String, Rect>>()
-    fun walk(n: AccessibilityNodeInfo?) {
-      if (n == null) return
-      val name = (n.contentDescription ?: n.text)?.toString()?.takeIf { it.isNotBlank() } 
-        ?: if (n.isClickable) "按鈕（${words(n)}）" else null
-      name?.let { s ->
-        val r = Rect().also { n.getBoundsInScreen(it) }
+    fun names(n: SemanticsNode): String? =
+      (n.config.getOrNull(SemanticsProperties.ContentDescription) ?: n.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        ?.joinToString(" ")?.takeIf { it.isNotBlank() }
+    fun walk(n: SemanticsNode, dx: Int, dy: Int) {
+      val button = n.config.contains(SemanticsActions.OnClick)
+      (names(n) ?: if (button) "沒有名字的按鈕" else null)?.let { s ->
+        val b = n.boundsInWindow
+        val r = Rect(b.left.roundToInt() + dx, b.top.roundToInt() + dy, b.right.roundToInt() + dx, b.bottom.roundToInt() + dy)
         if (!r.isEmpty) out += s to r
       }
-      if (n.isClickable) return // 按鈕裡的字和圖示是按鈕的一部分，不另外算
-      for (i in 0 until n.childCount) walk(n.getChild(i))
+      if (button) return // 按鈕裡的字和圖示是按鈕的一部分，不另外算
+      n.children.forEach { walk(it, dx, dy) }
     }
-    walk(ui.rootInActiveWindow)
+    fun find(v: View) {
+      if (v is RootForTest) {
+        val screen = IntArray(2).also { v.getLocationOnScreen(it) }
+        val window = IntArray(2).also { v.getLocationInWindow(it) }
+        walk(v.semanticsOwner.rootSemanticsNode, screen[0] - window[0], screen[1] - window[1])
+      }
+      if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+    }
+    inst.runOnMainSync { find(activity.window.decorView) }
     return out
   }
 

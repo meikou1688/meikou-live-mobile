@@ -44,7 +44,10 @@ class LayerRestartDeviceTest {
     assertTrue("$where：應該有 $n 個圖層，畫面上有 ${gl.filtersCount()} 個", waitFor(15000) { gl.filtersCount() == n })
 
   private fun open() =
-    inst.startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+    // 和點桌面圖示一樣的開法，之後再「點圖示」才會回到同一個畫面，不會另開一個
+    inst.startActivitySync(
+      Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClass(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    ) as MainActivity
 
   @Before fun start() {
     for (p in listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
