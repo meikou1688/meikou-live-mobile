@@ -198,6 +198,14 @@ fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> U
           ) { c.updateQuality(q.copy(orientation = it)) }
         }
         Divider()
+        SettingRow("影像編碼") {
+          Segmented(com.meikou.live.CodecChoice.entries.map { it to it.label }, q.codec, !busy) {
+            if (it == com.meikou.live.CodecChoice.H265 && !com.meikou.live.EncoderCaps.supportsH265(q.outWidth, q.outHeight, q.fps)) {
+              c.message = "這支手機沒有支援這個畫質的 H.265 硬體編碼器"
+            } else c.updateQuality(q.copy(codec = it))
+          }
+        }
+        Divider()
         SettingRow("位元率") {
           Text("自動（最高 %.1f Mbps）".format(q.maxVideoBitrate / 1_000_000f), color = C.Muted, fontSize = 14.sp)
         }
@@ -208,6 +216,10 @@ fun DestinationsScreen(c: StreamController, landscape: Boolean, onClose: () -> U
             OrientationMode.AUTO -> "「自動」會跟著手機拿的方向，開始直播或錄影後就鎖定，中途轉手機也不會變。"
             OrientationMode.PORTRAIT -> "已固定直式，APP 畫面也會固定直拿。"
             OrientationMode.LANDSCAPE -> "已固定橫式，APP 畫面也會固定橫拿。"
+          } + when (c.quality.codec) {
+            com.meikou.live.CodecChoice.AUTO -> "\n「影像編碼」自動：連導播機用 H.265（同樣流量比較清楚），推直播平台用 H.264。"
+            com.meikou.live.CodecChoice.H264 -> "\n一律用 H.264，每個平台都收。"
+            com.meikou.live.CodecChoice.H265 -> "\n連導播機、或只推 YouTube 時用 H.265；有開其他平台會自動改用 H.264。第一次推 YouTube 請先用不公開直播試。"
           } + if (c.quality.resolution == Resolution.UHD) {
             "\n4K 只能推 YouTube、自訂伺服器或錄影（Facebook、Twitch 最高 1080p）。上傳要穩定 20 Mbps 以上，網路不夠會自動降位元率；手機會比較燙，建議接電源、拿掉手機殼。"
           } else "",
