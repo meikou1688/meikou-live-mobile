@@ -850,6 +850,7 @@ class StreamController(private val app: Context) {
   // ---------- 相機與麥克風 ----------
 
   fun switchCamera() {
+    finishAf(null)
     (stream.videoSource as? Camera2Source)?.let {
       it.switchCamera()
       frontCamera = it.getCameraFacing() == CameraHelper.Facing.FRONT
@@ -992,9 +993,40 @@ class StreamController(private val app: Context) {
 
   private var focusQueued = false
 
+  /** 自動對焦時點畫面的方框；沒有時是 null。只畫在手機上，不會出現在直播和錄影裡 */
+  var afBox by mutableStateOf<AfBox?>(null); private set
+  private val afTimeout = Runnable { finishAf(afWatch?.onTimeout()) }
+  private val afHide = Runnable { afBox = null }
+  private var afWatch: AfWatch? = null
+
+  private fun startAf(cam: Camera2Source, x: Float, y: Float) {
+    main.removeCallbacks(afHide)
+    main.removeCallbacks(afTimeout)
+    val watch = afWatch ?: AfWatch().also { afWatch = it }
+    watch.tap()
+    afBox = AfBox(x, y)
+    cam.setCustomOnCaptureCompletedCallback { _, request, result ->
+      val trigger = request.get(CaptureRequest.CONTROL_AF_TRIGGER) == CaptureRequest.CONTROL_AF_TRIGGER_START
+      val r = watch.onResult(trigger, result.get(android.hardware.camera2.CaptureResult.CONTROL_AF_STATE))
+      if (r != null) main.post { if (afWatch === watch && afBox?.result == AfResult.SEARCHING) finishAf(r) }
+    }
+    main.postDelayed(afTimeout, 3000)
+  }
+
+  /** result 是 null：不知道有沒有對到，方框直接消失 */
+  private fun finishAf(result: AfResult?) {
+    main.removeCallbacks(afTimeout)
+    main.removeCallbacks(afHide)
+    if (afWatch != null) runCatching { (stream.videoSource as? Camera2Source)?.setCustomOnCaptureCompletedCallback(null) }
+    afWatch = null
+    afBox = if (result == null) null else afBox?.copy(result = result)
+    if (afBox != null) main.postDelayed(afHide, 2000)
+  }
+
   /** 切換手動／自動對焦。切到手動時從自動對焦目前的位置接著調，不會突然整個變模糊 */
   fun setManualFocus(on: Boolean) {
     if (on == controls.manualFocus) return
+    finishAf(null)
     if (!on) { updateControls(controls.copy(manualFocus = false)); return }
     val cam = stream.videoSource as? Camera2Source
     var done = false
@@ -1528,7 +1560,9 @@ class StreamController(private val app: Context) {
     // 函式庫直接把「點在畫面的比例」當成感光元件上的比例，所以給它換算好的位置
     val e = android.view.MotionEvent.obtain(event)
     e.setLocation(sx * view.width, sy * view.height)
-    cam.tapToFocus(view, e)
+    startAf(cam, event.x / view.width, event.y / view.height)
+    // 定焦鏡頭沒有對焦可言，不顯示方框
+    if (!runCatching { cam.tapToFocus(view, e) }.getOrDefault(false)) finishAf(null)
     e.recycle()
   }
 
@@ -1562,6 +1596,7 @@ class StreamController(private val app: Context) {
   /** 鎖定對焦和曝光（當攝影機用時避免畫面忽明忽暗） */
   fun toggleAeAfLock() {
     val cam = stream.videoSource as? Camera2Source ?: return
+    finishAf(null)
     if (!aeAfLocked) {
       cam.disableAutoFocus()
       cam.enableExposureLock()

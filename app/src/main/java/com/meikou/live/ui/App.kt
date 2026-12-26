@@ -125,7 +125,7 @@ fun MeikouApp(
     CameraPreview(c, Modifier.fillMaxSize())
 
     // 手動對焦：邊緣上色和放大鏡（在按鈕下面一層，不擋點擊）
-    if (editingLayer == null && !dimmed) FocusAssist(c)
+    if (editingLayer == null && !dimmed) { FocusAssist(c); AfBoxView(c) }
 
     if (editingLayer != null) {
       LayerEditOverlay(c, editingLayer!!, onDone = { editingLayer = null; sheet = Sheet.EFFECTS; tab = EffectsTab.LAYERS })

@@ -189,6 +189,20 @@ class ManualFocusDeviceTest {
     assertTrue("回到自動對焦後對焦條還在", waitFor(5000) { !shown(BAR) })
   }
 
+  /** 自動對焦點畫面：方框在點的位置，有結果後會自己消失（模擬器的相機可能是定焦，那就不該有方框） */
+  @Test fun tapShowsBoxAndGoesAway() {
+    open()
+    inst.runOnMainSync {
+      c.setManualFocus(false)
+      val v = c.previewView!!
+      val e = MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, v.width * 0.5f, v.height * 0.4f, 0)
+      c.tapToFocus(v, e)
+      e.recycle()
+      c.afBox?.let { assertEquals(0.4f, it.y, 0.01f) }
+    }
+    assertTrue("方框沒有消失：${c.afBox}", waitFor(8000) { c.afBox == null })
+  }
+
   private companion object {
     const val BAR = "手動對焦，左邊遠、右邊近"
     const val CLOSE = "收起對焦條"

@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.meikou.live.AfResult
 import com.meikou.live.FocusMath
 import com.meikou.live.FocusPeaking
 import com.meikou.live.R
@@ -209,6 +210,19 @@ fun FocusAssist(c: StreamController) {
         Color.White, Offset(p.first * sw - s / 2, p.second * sh - s / 2), Size(s, s), style = Stroke(1.5.dp.toPx()),
       )
     }
+  }
+}
+
+/** 自動對焦時點畫面的小方框：對到是綠色，沒對到是黃色，還在找是白色 */
+@Composable
+fun AfBoxView(c: StreamController) {
+  val b = c.afBox ?: return
+  Canvas(Modifier.fillMaxSize()) {
+    val color = when (b.result) { AfResult.SEARCHING -> Color.White; AfResult.FOCUSED -> Color(FocusPeaking.COLOR); AfResult.MISSED -> Color(0xFFFFC53D) }
+    val s = (if (b.result == AfResult.SEARCHING) 64.dp else 52.dp).toPx()
+    val at = Offset(b.x * size.width - s / 2, b.y * size.height - s / 2)
+    drawRect(Color(0x80000000), at, Size(s, s), style = Stroke(4.dp.toPx())) // 深色外框，亮的畫面上也看得到
+    drawRect(color, at, Size(s, s), style = Stroke(2.dp.toPx()))
   }
 }
 

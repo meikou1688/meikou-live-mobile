@@ -101,7 +101,7 @@ fun ControlsSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit, 
         ChipRow(listOf(false to "AF 自動", true to "MF 手動"), k.manualFocus, enabled = c.camInfo.minFocus > 0f) { c.setManualFocus(it) }
       }
       if (k.manualFocus) {
-        SliderLine("遠", "近", k.focus, 0f..1f) { set(k.copy(focus = it)) }
+        SliderLine("遠", "近", k.focus, 0f..1f, onDrag = { c.previewFocus(it) }) { c.commitFocus() }
         Hint("關掉這個面板後，畫面上也有對焦條：邊拖邊看，清楚的邊緣會變綠色。")
       }
       Divider()
@@ -230,11 +230,16 @@ private fun Line(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SliderLine(left: String?, right: String, value: Float, range: ClosedFloatingPointRange<Float>, onDone: (Float) -> Unit) {
+private fun SliderLine(
+  left: String?, right: String, value: Float, range: ClosedFloatingPointRange<Float>,
+  /** 拖的時候就要看到效果的（對焦）用這個；其他的放開才套用 */
+  onDrag: ((Float) -> Unit)? = null,
+  onDone: (Float) -> Unit,
+) {
   var v by remember(value) { mutableFloatStateOf(value) }
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     left?.let { Text(it, color = C.Muted, fontSize = 12.sp) }
-    Slider(v, { v = it }, valueRange = range, onValueChangeFinished = { onDone(v) }, modifier = Modifier.weight(1f),
+    Slider(v, { v = it; onDrag?.invoke(it) }, valueRange = range, onValueChangeFinished = { onDone(v) }, modifier = Modifier.weight(1f),
       colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = C.Red, inactiveTrackColor = C.Border))
     Text(right, color = C.Muted, fontSize = 12.sp)
   }

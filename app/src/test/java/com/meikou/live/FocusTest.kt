@@ -61,4 +61,27 @@ class FocusTest {
     assertEquals(0, FocusPeaking.mark(edge(w, h, 4.0), w, h, out)) // 失焦：同樣的明暗差也不能上色
     assertTrue(out.all { it == 0 })
   }
+
+  /** 點之前的結果不算，指令執行到之後才看 */
+  @Test fun tapResultIgnoresOldFrames() {
+    val w = AfWatch()
+    w.tap()
+    assertEquals(null, w.onResult(false, 4)) // 上一次點的，還留在相機裡
+    assertEquals(null, w.onResult(true, 3))
+    assertEquals(null, w.onResult(false, 3))
+    assertEquals(AfResult.FOCUSED, w.onResult(false, 4))
+  }
+
+  @Test fun tapAgainOnlyLastCounts() {
+    val w = AfWatch()
+    w.tap(); w.tap()
+    assertEquals(null, w.onResult(true, 3))
+    assertEquals(null, w.onResult(false, 4)) // 第一次點的結果
+    assertEquals(AfResult.MISSED, w.onResult(true, 5))
+  }
+
+  @Test fun tapTimeout() {
+    assertEquals(null, AfWatch().apply { tap(); onResult(true, null) }.onTimeout()) // 手機不回報：不能說對到或沒對到
+    assertEquals(AfResult.MISSED, AfWatch().apply { tap(); onResult(true, 3) }.onTimeout())
+  }
 }

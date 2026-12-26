@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
+import com.meikou.live.ui.AfBoxView
 import com.meikou.live.ui.CameraLiveOverlay
 import com.meikou.live.ui.CameraLinkSheet
 import com.meikou.live.ui.ControlsSheet
@@ -50,7 +51,7 @@ fun StreamController.resetScreen() {
   updateChat(chatConfig.copy(show = true))
   chat.messages.clear()
   stripOpen = true; toolsOpen = true; zoomOpen = true; focusOpen = true; panelOpen = true; infoOpen = true; chatOpen = true
-  focusLoupe = null
+  focusLoupe = null; put("afBox", null)
   message = null
 }
 
@@ -103,6 +104,8 @@ val SCREENS = listOf(
   Screen("直播中-對焦條沒在調", { live(); talk(); focus(); focusLoupe = null }) { c, l -> Live(c, l) },
   Screen("直播中-沒有狀態列", { live(); talk(); updateControls(controls.copy(showStats = false)) }) { c, l -> Live(c, l) },
   Screen("直播中-全部收起", { live(); talk(); focus(); closeAll() }) { c, l -> Live(c, l) },
+  Screen("直播中-對到焦", { live(); put("afBox", AfBox(0.6f, 0.45f, AfResult.FOCUSED)) }) { c, l -> AfBoxView(c); Live(c, l) },
+  Screen("直播中-沒對到焦", { live(); put("afBox", AfBox(0.6f, 0.45f, AfResult.MISSED)) }) { c, l -> AfBoxView(c); Live(c, l) },
   Screen("導播機連線中", { cam() }) { c, l -> Cam(c, l) },
   Screen("導播機連線中-全部收起", { cam(); focus(); closeAll() }) { c, l -> Cam(c, l) },
   Screen("導播機連線中-手動對焦", { cam(); focus() }) { c, l -> Cam(c, l) },
