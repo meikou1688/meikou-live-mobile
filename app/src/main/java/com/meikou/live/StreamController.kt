@@ -326,6 +326,8 @@ class StreamController(private val app: Context) {
 
   fun attachPreview(view: SurfaceView) {
     surface = view
+    // 切到別的 APP 再回來：預覽停過，RootEncoder 已經把美顏和圖層都清掉，要先放回去再開始
+    if (prepared && !stream.getGlInterface().isRunning) applyEffects()
     if (!prepared) { plan = platformPlan(); prepare() }
     if (prepared && !stream.isOnPreview) stream.startPreview(view)
     syncGlOrientation()
