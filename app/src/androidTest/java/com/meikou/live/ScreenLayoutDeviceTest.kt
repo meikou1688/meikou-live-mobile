@@ -74,7 +74,7 @@ class ScreenLayoutDeviceTest {
     }
     val bad = StringBuilder()
     val screen = rule.runOnUiThread { ApplicationProvider.getApplicationContext<Application>().resources.displayMetrics }
-    assertTrue("螢幕沒有變大：$screen", screen.widthPixels / screen.density > 915)
+    assertTrue("螢幕沒有變大：$screen", minOf(screen.widthPixels, screen.heightPixels) / screen.density > 915)
     for (p in phones) for (land in listOf(false, true)) for (s in SCREENS) {
       rule.runOnUiThread { c.resetScreen(); s.set(c); case = Case(p, land, s) }
       rule.mainClock.advanceTimeBy(1500)
@@ -90,13 +90,13 @@ class ScreenLayoutDeviceTest {
     assertTrue("版面有問題：$bad", bad.isEmpty())
   }
 
-  /** 模擬器預設螢幕只有 320x640，畫面會被縮到失真、量不準；換成放得下每一種手機的大螢幕（960dp，和真的手機差不多細） */
+  /** 模擬器預設螢幕只有 320x640，畫面會被縮到失真、量不準；換成放得下每一種手機的大螢幕（1920 是它能設的上限，約 1024dp） */
   companion object {
     private fun shell(cmd: String) = ParcelFileDescriptor.AutoCloseInputStream(
       InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd),
     ).use { it.readBytes() }
 
-    @BeforeClass @JvmStatic fun bigScreen() { shell("wm size 2400x2400"); shell("wm density 400"); Thread.sleep(2000) }
+    @BeforeClass @JvmStatic fun bigScreen() { shell("wm size 1920x1920"); shell("wm density 300"); Thread.sleep(2000) }
 
     @AfterClass @JvmStatic fun restore() { shell("wm density reset"); shell("wm size reset"); Thread.sleep(1000) }
   }
