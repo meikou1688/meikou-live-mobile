@@ -74,7 +74,7 @@ data class Quality(
   val summary get() = "${resolution.label} ${fps}fps"
 
   /** 同時推 n 個平台需要的上傳頻寬（Mbps，含音訊與 25% 餘裕） */
-  fun uploadMbps(n: Int): Float = n * (maxVideoBitrate + 128_000) * 1.25f / 1_000_000f
+  fun uploadMbps(n: Int): Float = n * (maxVideoBitrate + 160_000) * 1.25f / 1_000_000f
 }
 
 /** 導播機攝影機模式的連線資訊（掃 QR Code 或區網搜尋時會帶入 Tally 用的欄位） */
