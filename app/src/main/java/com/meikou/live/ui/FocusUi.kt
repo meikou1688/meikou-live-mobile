@@ -18,12 +18,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -44,16 +44,21 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meikou.live.FocusMath
 import com.meikou.live.FocusPeaking
+import com.meikou.live.R
 import com.meikou.live.StreamController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -66,14 +71,56 @@ import kotlin.math.roundToInt
 /** 停止調整多久後收起放大鏡和邊緣上色（省電，也不擋畫面） */
 private const val ASSIST_MS = 6000L
 
-/** 手動對焦調整條：回到自動、遠近滑桿、微調、大約距離。自動對焦或定焦鏡頭時不顯示 */
+/**
+ * 手動對焦調整條：放大鏡、回到自動、遠近滑桿、微調、大約距離。自動對焦或定焦鏡頭時不顯示。
+ * 放大鏡和滑桿排在一起，由各畫面的排版決定位置，不會蓋到其他按鈕：
+ * 直式放在滑桿上方；橫式高度不夠，放在左邊而且固定留位置（拖到一半滑桿才不會變寬變窄）。
+ */
 @Composable
-fun FocusBar(c: StreamController, modifier: Modifier = Modifier) {
+fun FocusBar(c: StreamController, landscape: Boolean, modifier: Modifier = Modifier) {
   if (!c.manualFocusOn) return
+  if (!c.focusOpen) {
+    Box(
+      modifier.size(46.dp, 34.dp).clip(RoundedCornerShape(17.dp)).background(C.Glass)
+        .clickable(role = Role.Button) { c.focusOpen = true; c.showFocusAssist() }
+        .semantics { contentDescription = "手動對焦中，點一下打開對焦條" },
+      contentAlignment = Alignment.Center,
+    ) { Text("MF", color = C.Green, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+    return
+  }
+  if (landscape) {
+    Row(modifier.widthIn(max = 560.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Loupe(c, 84.dp)
+      FocusSlider(c, Modifier.weight(1f))
+    }
+  } else {
+    Column(modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      if (c.focusLoupe != null) Loupe(c, 112.dp)
+      FocusSlider(c, Modifier)
+    }
+  }
+}
+
+@Composable
+private fun Loupe(c: StreamController, size: Dp) {
+  val img = c.focusLoupe
+  Box(
+    Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(Color(0xB80E0F12))
+      .border(1.5.dp, if (img != null) Color.White else C.Border, RoundedCornerShape(16.dp))
+      .clickable(role = Role.Button) { c.showFocusAssist() }.semantics { contentDescription = "對焦放大鏡" },
+    contentAlignment = Alignment.Center,
+  ) {
+    if (img != null) Canvas(Modifier.fillMaxSize()) {
+      drawImage(img, dstSize = IntSize(this.size.width.roundToInt(), this.size.height.roundToInt()), filterQuality = FilterQuality.None)
+    } else Text("放大", color = C.Muted, fontSize = 12.sp)
+  }
+}
+
+@Composable
+private fun FocusSlider(c: StreamController, modifier: Modifier) {
   val f = c.controls.focus
   Column(
-    modifier.widthIn(max = 460.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xB80E0F12))
-      .padding(horizontal = 10.dp, vertical = 4.dp),
+    modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xB80E0F12)).padding(horizontal = 10.dp, vertical = 4.dp),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       Text(
@@ -89,10 +136,16 @@ fun FocusBar(c: StreamController, modifier: Modifier = Modifier) {
         colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = C.Green, inactiveTrackColor = C.Border),
       )
       Nudge("＋", "對焦往近一點") { c.previewFocus(f + 0.005f); c.commitFocus() }
+      Box(
+        Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { c.focusOpen = false }
+          .semantics { contentDescription = "收起對焦條" },
+        contentAlignment = Alignment.Center,
+      ) { Icon(painterResource(R.drawable.ic_chevron_down), null, tint = C.Muted, modifier = Modifier.size(16.dp)) }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       Text("手動對焦 · ${FocusMath.distanceLabel(f, c.camInfo.minFocus)}", color = C.Text, fontSize = 11.sp, maxLines = 1)
-      Text("綠色＝清楚 · 點畫面選位置", color = C.Muted, fontSize = 11.sp, maxLines = 1)
+      Text("綠色＝清楚 · 點畫面選位置", color = C.Muted, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.End,
+        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
   }
 }
@@ -110,19 +163,19 @@ private fun Nudge(text: String, desc: String, onClick: () -> Unit) {
 private class AssistFrame(val peaks: ImageBitmap, val loupe: ImageBitmap)
 
 /**
- * 手動對焦輔助：清楚的邊緣塗綠色，加上點選位置的放大鏡。
+ * 手動對焦輔助：清楚的邊緣塗綠色，加上點選位置的方框；放大鏡在 FocusBar。
  * 只讀手機預覽再畫在上面一層，不會出現在直播和錄影裡；只在調整時和之後幾秒內動作。
  */
 @Composable
-fun FocusAssist(c: StreamController, landscape: Boolean) {
-  if (!c.manualFocusOn) return
+fun FocusAssist(c: StreamController) {
+  if (!c.manualFocusOn || !c.focusOpen) return
   var active by remember { mutableStateOf(true) }
   LaunchedEffect(c.focusTouch) { active = true; delay(ASSIST_MS); active = false }
   if (!active) return
 
   var frame by remember { mutableStateOf<AssistFrame?>(null) }
   val sampler = remember { PreviewSampler() }
-  DisposableEffect(Unit) { onDispose { sampler.close() } }
+  DisposableEffect(Unit) { onDispose { sampler.close(); c.focusLoupe = null } }
 
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val sw = constraints.maxWidth
@@ -138,7 +191,7 @@ fun FocusAssist(c: StreamController, landscape: Boolean) {
     LaunchedEffect(vis, q.outWidth) {
       while (true) {
         val view = c.previewView
-        if (view != null) sampler.sample(view, vis, q.outWidth / r.w, c.focusPoint)?.let { frame = it }
+        if (view != null) sampler.sample(view, vis, q.outWidth / r.w, c.focusPoint)?.let { frame = it; c.focusLoupe = it.loupe }
         delay(120)
       }
     }
@@ -155,20 +208,6 @@ fun FocusAssist(c: StreamController, landscape: Boolean) {
       drawRect(
         Color.White, Offset(p.first * sw - s / 2, p.second * sh - s / 2), Size(s, s), style = Stroke(1.5.dp.toPx()),
       )
-    }
-    frame?.let { fr ->
-      // 放大鏡放在點選位置的另一側，不擋到要看的東西
-      val left = p.first >= 0.5f
-      val y = maxHeight * (if (landscape) 0.36f else 0.32f) - 40.dp
-      Box(
-        Modifier.align(if (left) Alignment.TopStart else Alignment.TopEnd)
-          .offset(y = y).padding(start = if (landscape) 76.dp else 16.dp, end = if (landscape) 108.dp else 64.dp)
-          .size(132.dp).clip(RoundedCornerShape(16.dp)).border(2.dp, Color.White, RoundedCornerShape(16.dp)),
-      ) {
-        Canvas(Modifier.fillMaxSize()) {
-          drawImage(fr.loupe, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.None)
-        }
-      }
     }
   }
 }

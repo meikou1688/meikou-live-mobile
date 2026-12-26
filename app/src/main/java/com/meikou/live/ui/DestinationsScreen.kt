@@ -1,5 +1,6 @@
 package com.meikou.live.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -273,7 +274,7 @@ private fun ChatRow(short: String, title: String, subtitle: String, onClick: () 
     InitialBadge(short)
     Column(Modifier.weight(1f)) {
       Text(title, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-      Text(subtitle, color = C.Muted, fontSize = 12.sp, maxLines = 1)
+      Text(subtitle, color = C.Muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     Icon(painterResource(R.drawable.ic_chevron_right), null, tint = C.Muted, modifier = Modifier.size(18.dp))
   }
@@ -298,11 +299,11 @@ private fun DestinationRow(d: Destination, onEdit: () -> Unit, onToggle: (Boolea
         Text(d.platform.label, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text(
           when {
-            !d.isConfigured -> "尚未設定 · 點這裡填串流金鑰"
+            !d.isConfigured -> "未設定 · 點這裡填金鑰"
             d.platform == Platform.CUSTOM -> d.server.take(32)
             else -> "已設定 · 金鑰 ${d.maskedKey()}"
           },
-          color = C.Muted, fontSize = 12.sp, maxLines = 1,
+          color = C.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
       }
     }

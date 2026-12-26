@@ -1,5 +1,10 @@
 package com.meikou.live.ui
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,6 +66,15 @@ fun LayerEditOverlay(c: StreamController, id: String, onDone: () -> Unit) {
     val p = c.placementOf(layer)
     val hFrac = Fit.heightOf(p.w, pw, ph, outW, outH)
 
+    // 工具放在圖層的另一邊，不擋住正在調的東西；手指放開才換邊，拖曳時不會跳
+    fun barLow(l: com.meikou.live.Layer): Boolean {
+      val q = c.placementOf(l)
+      val (w0, h0) = c.layerSize(l)
+      return (ry + (q.y + Fit.heightOf(q.w, w0, h0, outW, outH) / 2f) * rh) < sh / 2f
+    }
+    var low by remember(id, sw) { mutableStateOf(barLow(layer)) }
+    var open by remember { mutableStateOf(true) }
+
     // 畫面範圍外稍微變暗，讓輸出範圍清楚
     Box(Modifier.fillMaxSize().background(Color(0x33000000)))
     Box(
@@ -98,42 +112,38 @@ fun LayerEditOverlay(c: StreamController, id: String, onDone: () -> Unit) {
               val e = awaitPointerEvent(PointerEventPass.Final)
             } while (e.changes.any { it.pressed })
             c.commitPlacement()
+            c.layer(id)?.let { low = barLow(it) }
           }
         },
     )
 
-    // 上方工具列
-    Column(
-      Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 10.dp),
-      horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Text("調整「${layer.name}」", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(C.Glass).padding(horizontal = 14.dp, vertical = 6.dp))
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val bar = Modifier.align(if (low) Alignment.BottomCenter else Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)
+    if (!open) Row(bar, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      EditChip("打開工具") { open = true }
+      EditChip("完成", primary = true, onClick = onDone)
+    } else Column(bar, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text("${layer.name} · 單指拖曳、兩指縮放", color = C.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(C.Glass).padding(horizontal = 14.dp, vertical = 5.dp))
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         EditChip("滿版") {
           c.previewPlacement(id, Fit.fill(pw, ph, outW, outH)); c.commitPlacement()
         }
         EditChip("置中") {
           c.previewPlacement(id, Fit.center(c.placementOf(layer), pw, ph, outW, outH)); c.commitPlacement()
         }
-        EditChip("自動") { c.resetPlacement(id) }
+        EditChip("自動") { c.resetPlacement(id); c.layer(id)?.let { low = barLow(it) } }
+        EditChip("收起") { open = false }
         EditChip("完成", primary = true, onClick = onDone)
       }
     }
-    Text(
-      "單指拖曳移動 · 兩指縮放",
-      color = C.Text, fontSize = 13.sp,
-      modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 18.dp)
-        .clip(RoundedCornerShape(14.dp)).background(C.Glass).padding(horizontal = 14.dp, vertical = 7.dp),
-    )
   }
 }
 
 @Composable
 private fun EditChip(text: String, primary: Boolean = false, onClick: () -> Unit) {
   Text(
-    text, color = if (primary) C.Bg else C.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+    text, color = if (primary) C.Bg else C.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
     modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(if (primary) C.Text else C.Glass)
-      .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
+      .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 11.dp, vertical = 9.dp),
   )
 }

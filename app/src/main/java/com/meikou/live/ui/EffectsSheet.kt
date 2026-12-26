@@ -1,5 +1,6 @@
 package com.meikou.live.ui
 
+import androidx.compose.ui.text.style.TextAlign
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -363,7 +364,7 @@ private fun LayersTab(
     AddTile(R.drawable.ic_layers, "Logo", Modifier.weight(1f)) { c.addLogo() }
   }
   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    AddTile(R.drawable.ic_widget, "小工具：標題、時鐘、倒數、社交、字幕、記分板、QR 碼…", Modifier.weight(1f)) { widgetPick = true }
+    AddTile(R.drawable.ic_widget, "小工具（時鐘、倒數、記分板、QR 碼…）", Modifier.weight(1f)) { widgetPick = true }
   }
 
   val list = c.layers.reversed() // 最上面的圖層排第一
@@ -418,12 +419,12 @@ private fun LayersTab(
 @Composable
 private fun AddTile(icon: Int, label: String, modifier: Modifier, onClick: () -> Unit) {
   Column(
-    modifier.height(64.dp).clip(RoundedCornerShape(14.dp)).background(C.Surface2)
-      .clickable(role = Role.Button, onClick = onClick),
+    modifier.heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp)).background(C.Surface2)
+      .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
   ) {
     Icon(painterResource(icon), null, tint = C.Text, modifier = Modifier.size(20.dp))
-    Text(label, color = C.Text, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+    Text(label, color = C.Text, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 5.dp))
   }
 }
 

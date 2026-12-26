@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.pointer.pointerInput
@@ -136,33 +135,38 @@ fun StudioOverlay(
   val modeLocked = c.isRecording // 錄影中不能切模式
 
   // 控制面板可以收起來，只留一個小按鈕（直式往下滑、橫式往右滑；點小按鈕或反方向滑叫回來）
-  var collapsed by rememberSaveable { mutableStateOf(false) }
+  // 上方的設定／平台／翻轉、下方的狀態文字也跟著收，畫面上只剩狀態列
+  val collapsed = !c.panelOpen
   var panelH by remember { mutableIntStateOf(0) }
   val safe = WindowInsets.safeDrawing
 
   if (!landscape) {
     Box(Modifier.fillMaxSize()) {
       Box(Modifier.fillMaxSize().windowInsetsPadding(safe)) {
-        // 上方列
-        Row(
-          Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          GlassIcon(R.drawable.ic_tune, "設定", onSettings)
-          SelectorPill(info.pill, onPill, Modifier.weight(1f, fill = false).padding(horizontal = 10.dp))
-          GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera)
-        }
-        StatsBar(c, Modifier.align(Alignment.TopCenter).padding(top = 62.dp))
-        if (c.isRecording) RecBadge(c, Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = if (c.controls.showStats) 100.dp else 64.dp))
-
-        // 右側工具：細長半透明膠囊（美顏、文字、麥克風），可收成一顆小按鈕；圖層在下方控制面板
-        val toolsTop = if (c.controls.showStats) 104.dp else 64.dp
-        if (c.toolsOpen) {
-          SlimToolbar(c, null, onEffects, onMic, Modifier.align(Alignment.TopEnd).padding(top = toolsTop, end = 10.dp))
-        } else {
-          CollapseButton(rotation = 0f, desc = "打開工具列", filled = true,
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = toolsTop, end = 10.dp)) { c.toolsOpen = true }
+        // 由上往下排：設定列、狀態列、錄影時間＋工具列。位置由排版決定，字放大也不會疊在一起
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+          if (!collapsed) Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            GlassIcon(R.drawable.ic_tune, "設定", onSettings)
+            SelectorPill(info.pill, onPill, Modifier.weight(1f, fill = false).padding(horizontal = 10.dp))
+            GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera)
+          }
+          StatsBar(c, Modifier.padding(horizontal = 10.dp))
+          Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.Top) {
+            if (c.isRecording) RecBadge(c, Modifier)
+            Spacer(Modifier.weight(1f))
+            // 右側工具：細長半透明膠囊（美顏、文字、麥克風），可收成一顆小按鈕；圖層在下方控制面板。
+            // 直式高度不夠同時放工具列和對焦條（含放大鏡），所以一次只開一個
+            val focusing = c.manualFocusOn && c.focusOpen
+            if (c.toolsOpen && !focusing) SlimToolbar(c, null, onEffects, onMic, Modifier)
+            else CollapseButton(rotation = 0f, desc = "打開工具列", filled = true) {
+              c.toolsOpen = true
+              if (focusing) c.focusOpen = false
+            }
+          }
         }
       }
 
@@ -173,7 +177,7 @@ fun StudioOverlay(
           .padding(bottom = if (collapsed) 54.dp else with(density) { panelH.toDp() } + 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        FocusBar(c, Modifier.padding(horizontal = 12.dp))
+        FocusBar(c, false, Modifier.padding(horizontal = 12.dp))
         ZoomChips(c)
         Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) { strip(Modifier) }
       }
@@ -187,13 +191,13 @@ fun StudioOverlay(
           Modifier.fillMaxWidth()
             .onSizeChanged { panelH = it.height }
             .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(C.Panel)
-            .swipe(vertical = true, towardsPositive = true) { collapsed = true }
+            .swipe(vertical = true, towardsPositive = true) { c.panelOpen = false }
             .windowInsetsPadding(safe.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             .padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-          Handle(vertical = false) { collapsed = true }
+          Handle(vertical = false) { c.panelOpen = false }
           Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Image(painterResource(R.drawable.logo_wordmark), "Meikou Live Studio", Modifier.height(15.dp), contentScale = ContentScale.FillHeight)
             if (!c.isRecording) StatusLine(info, Modifier.weight(1f, fill = false).padding(start = 10.dp))
@@ -212,7 +216,7 @@ fun StudioOverlay(
         collapsed, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safe).padding(bottom = 10.dp),
         enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut(),
       ) {
-        ExpandButton(vertical = false, recording = c.isRecording) { collapsed = false }
+        ExpandButton(vertical = false, recording = c.isRecording) { c.panelOpen = true }
       }
     }
   } else {
@@ -226,7 +230,7 @@ fun StudioOverlay(
             modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 12.dp)) { c.toolsOpen = true }
         }
         // 上方置中（以整個畫面為準）：圖層鍵＋平台／畫質＋翻轉；打開圖層快捷列時蓋過平台那一顆
-        val endGap = if (collapsed) 40.dp else 92.dp
+        val endGap = if (collapsed) 40.dp else 100.dp
         // 錄影時間和狀態列排在這一排「下面」：由排版決定位置，系統字放大、圖層很多時也不會蓋到圖層按鈕
         Column(
           Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 6.dp),
@@ -238,7 +242,7 @@ fun StudioOverlay(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
           ) {
             Box(Modifier.weight(1f, fill = false)) { strip(Modifier) }
-            if (!c.stripOpen) {
+            if (!c.stripOpen && !collapsed) {
               SelectorPill(info.pill, onPill, Modifier.weight(1f, fill = false).padding(top = 4.dp), compact = true)
               GlassIcon(R.drawable.ic_flip, "翻轉鏡頭", c::switchCamera, size = 40.dp)
             }
@@ -248,17 +252,22 @@ fun StudioOverlay(
             StatsBar(c)
           }
         }
-        FocusBar(c, Modifier.align(Alignment.BottomCenter).padding(start = 64.dp, end = endGap + 8.dp, bottom = 56.dp))
-        // 最下面一排：狀態（太長會變成「…」，不會擠到變焦）和變焦
-        Row(
+        // 下方由上往下：對焦條、狀態（太長會變成「…」，不會擠到變焦）和變焦
+        Column(
           Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.dp, bottom = 12.dp, end = endGap + 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
+          horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          if (!c.isRecording) StatusLine(info, Modifier.weight(1f, fill = false).padding(end = 10.dp)
-            .clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(horizontal = 12.dp, vertical = 7.dp))
-          else Spacer(Modifier.width(1.dp))
-          ZoomChips(c)
+          FocusBar(c, true)
+          Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            if (!c.isRecording && !collapsed) StatusLine(info, Modifier.weight(1f, fill = false).padding(end = 10.dp)
+              .clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(horizontal = 12.dp, vertical = 7.dp))
+            else Spacer(Modifier.width(1.dp))
+            ZoomChips(c)
+          }
         }
       }
 
@@ -270,11 +279,11 @@ fun StudioOverlay(
         Row(
           Modifier.fillMaxHeight()
             .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)).background(C.Panel)
-            .swipe(vertical = false, towardsPositive = true) { collapsed = true }
+            .swipe(vertical = false, towardsPositive = true) { c.panelOpen = false }
             .windowInsetsPadding(safe.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Handle(vertical = true) { collapsed = true }
+          Handle(vertical = true) { c.panelOpen = false }
           Column(
             Modifier.width(68.dp).fillMaxHeight().padding(top = 10.dp, bottom = 10.dp, end = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -296,7 +305,7 @@ fun StudioOverlay(
         collapsed, Modifier.align(Alignment.CenterEnd).windowInsetsPadding(safe.only(WindowInsetsSides.End)),
         enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut(),
       ) {
-        ExpandButton(vertical = true, recording = c.isRecording) { collapsed = false }
+        ExpandButton(vertical = true, recording = c.isRecording) { c.panelOpen = true }
       }
     }
   }
@@ -360,11 +369,11 @@ private fun fmtZoom(z: Float): String {
 
 /** 面板上方（直式）或左邊（橫式）的小把手：點一下或拖動都會收起 */
 @Composable
-private fun Handle(vertical: Boolean, onClick: () -> Unit) {
+internal fun Handle(vertical: Boolean, onClick: () -> Unit) {
   Box(
     Modifier.clickable(role = Role.Button, onClick = onClick)
       .semantics { contentDescription = "收起控制列" }
-      .padding(if (vertical) PaddingValues(horizontal = 5.dp, vertical = 24.dp) else PaddingValues(horizontal = 28.dp, vertical = 5.dp)),
+      .padding(if (vertical) PaddingValues(horizontal = 11.dp, vertical = 24.dp) else PaddingValues(horizontal = 28.dp, vertical = 11.dp)),
     contentAlignment = Alignment.Center,
   ) {
     Box(
@@ -376,7 +385,7 @@ private fun Handle(vertical: Boolean, onClick: () -> Unit) {
 
 /** 收起後留下的小按鈕；錄影中加一個紅點提醒 */
 @Composable
-private fun ExpandButton(vertical: Boolean, recording: Boolean, onClick: () -> Unit) {
+internal fun ExpandButton(vertical: Boolean, recording: Boolean, onClick: () -> Unit) {
   val shape = if (vertical) RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp) else RoundedCornerShape(16.dp)
   Box(
     Modifier.size(if (vertical) 34.dp else 60.dp, if (vertical) 60.dp else 32.dp)
@@ -402,7 +411,7 @@ private fun ExpandButton(vertical: Boolean, recording: Boolean, onClick: () -> U
 }
 
 /** 滑動手勢：超過 36dp 就觸發。towardsPositive = 往下（直）／往右（橫） */
-private fun Modifier.swipe(vertical: Boolean, towardsPositive: Boolean, onSwipe: () -> Unit): Modifier =
+internal fun Modifier.swipe(vertical: Boolean, towardsPositive: Boolean, onSwipe: () -> Unit): Modifier =
   pointerInput(vertical, towardsPositive) {
     val threshold = 36.dp.toPx()
     val sign = if (towardsPositive) 1f else -1f

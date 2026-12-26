@@ -167,6 +167,11 @@ fun StatsBar(c: StreamController, modifier: Modifier = Modifier) {
     modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(C.Glass).padding(start = 10.dp, end = 2.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
+    // 內容比螢幕寬時（字放大、有觀看人數）可以左右滑，右邊的 ✕ 一定留著
+    Row(
+      Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
     val netIcon = if (c.netType == "cell") R.drawable.ic_cell else R.drawable.ic_wifi
     Icon(painterResource(netIcon), if (c.netType == "cell") "行動網路" else "Wi-Fi",
       tint = if (c.netType == "none") C.Red else C.Text, modifier = ic)
@@ -186,6 +191,7 @@ fun StatsBar(c: StreamController, modifier: Modifier = Modifier) {
       tint = if (c.micMuted) C.Red else C.Text, modifier = ic)
     // 麥克風只在錄影／直播時才開，待機時沒有音量可以顯示
     if (busy) HMeter(c) else Text("待機", color = C.Muted, fontSize = fs, maxLines = 1, softWrap = false)
+    }
     Box(
       Modifier.size(28.dp).clip(CircleShape).clickable { c.updateControls(c.controls.copy(showStats = false)); c.message = "狀態列已關閉，可在控制面板打開" }
         .semantics { contentDescription = "關閉狀態列" },
@@ -217,7 +223,7 @@ private fun HMeter(c: StreamController) {
       kotlinx.coroutines.delay(meterDelay(fresh, v.floatValue))
     }
   }
-  Box(Modifier.size(44.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF)).drawBehind {
+  Box(Modifier.size(36.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF)).drawBehind {
     val x = v.floatValue.coerceIn(0f, 1f)
     if (x > 0f) drawRoundRect(meterColor(x), size = Size(size.width * x, size.height), cornerRadius = CornerRadius(3.dp.toPx()))
   })
@@ -251,9 +257,9 @@ fun LayerStrip(
     ) {
       Icon(painterResource(R.drawable.ic_layers), null, tint = C.Text, modifier = Modifier.size(18.dp))
       val n = c.layers.count { it.visible }
-      if (n > 0) Text("$n", color = C.Bg, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(14.dp).clip(CircleShape).background(C.Green),
-        textAlign = TextAlign.Center)
+      if (n > 0) Box(
+        Modifier.align(Alignment.TopEnd).padding(2.dp).size(16.dp).clip(CircleShape).background(C.Green), contentAlignment = Alignment.Center,
+      ) { Text("$n", color = C.Bg, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
     }
     return
   }
@@ -325,7 +331,7 @@ private fun StripButton(icon: Int, label: String, onClick: () -> Unit) {
     Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x22FFFFFF)), contentAlignment = Alignment.Center) {
       Icon(painterResource(icon), null, tint = C.Text, modifier = Modifier.size(18.dp))
     }
-    Text(label, color = C.Muted, fontSize = 9.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+    Text(label, color = C.Muted, fontSize = 9.sp, lineHeight = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
   }
 }
 
@@ -407,7 +413,7 @@ private fun StripChip(
           Box(Modifier.align(Alignment.BottomEnd).padding(3.dp).size(8.dp).clip(CircleShape).background(C.Red))
         }
       }
-      Text(l.name, color = if (l.visible) C.Text else C.Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+      Text(l.name, color = if (l.visible) C.Text else C.Muted, fontSize = 9.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         modifier = Modifier.padding(top = 2.dp).widthIn(max = 52.dp))
     }
     DropdownMenu(menu, { menu = false }, containerColor = C.Surface) {

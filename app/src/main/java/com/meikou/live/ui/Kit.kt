@@ -1,5 +1,7 @@
 package com.meikou.live.ui
 
+import com.meikou.live.R
+import androidx.compose.ui.draw.rotate
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -161,10 +163,12 @@ fun Pill(
 }
 
 @Composable
-fun LiveBadge(seconds: Long, retrying: Boolean, connecting: Boolean, modifier: Modifier = Modifier) {
+fun LiveBadge(seconds: Long, retrying: Boolean, connecting: Boolean, modifier: Modifier = Modifier, open: Boolean = false, onClick: () -> Unit) {
   Row(
     modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(C.Glass)
-      .padding(start = 4.dp, end = 12.dp),
+      .clickable(role = Role.Button, onClick = onClick)
+      .semantics { contentDescription = if (open) "收起音量與平台" else "打開音量與平台" }
+      .padding(start = 4.dp, end = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -178,7 +182,8 @@ fun LiveBadge(seconds: Long, retrying: Boolean, connecting: Boolean, modifier: M
         color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
       )
     }
-    Text(formatTime(seconds), color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Text(formatTime(seconds), color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    Icon(painterResource(R.drawable.ic_chevron_down), null, tint = C.Text, modifier = Modifier.size(14.dp).rotate(if (open) 180f else 0f))
   }
 }
 

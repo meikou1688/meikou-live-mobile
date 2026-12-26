@@ -104,7 +104,7 @@ class StreamController(private val app: Context) {
   /** 遙控器按了一下（畫面那邊會照目前模式執行主按鈕） */
   var remoteTick by mutableStateOf(0); private set
   /** 目前相機的能力（曝光範圍、ISO、對焦距離、閃光燈） */
-  var camInfo by mutableStateOf(CamInfo()); private set
+  var camInfo by mutableStateOf(CamInfo()); internal set
   private var autoRecording = false
 
   /** 實際送出的每秒畫格數（直播／錄影時才有） */
@@ -114,12 +114,20 @@ class StreamController(private val app: Context) {
   var charging by mutableStateOf(false); private set
   /** 目前網路：wifi／行動網路／有線／沒有 */
   var netType by mutableStateOf("none"); private set
+  /** 控制面板（待機的下方／右側面板、直播的工具與結束、導播機的按鈕）是否展開；收起後只留一顆小按鈕 */
+  var panelOpen by mutableStateOf(true)
+  /** 直播畫面上的音量、平台狀態是否展開（時間和狀態列一直都在） */
+  var infoOpen by mutableStateOf(true)
+  /** 直播畫面上的留言是否展開 */
+  var chatOpen by mutableStateOf(true)
   /** 側邊工具列是否展開 */
   var toolsOpen by mutableStateOf(true)
   /** 變焦按鈕是否展開 */
   var zoomOpen by mutableStateOf(true)
   /** 畫面上的圖層快捷列是否展開 */
   var stripOpen by mutableStateOf(true)
+  /** 手動對焦條；收起時只留一顆「MF」小按鈕，放大鏡和邊緣上色也一起關 */
+  var focusOpen by mutableStateOf(true)
   /** 從快捷列要求編輯的小工具 */
   var editWidgetId by mutableStateOf<String?>(null)
   /** 文字分頁正在編輯的姓名標（null＝新增） */
@@ -527,6 +535,7 @@ class StreamController(private val app: Context) {
     fps = 0
     syncService()
     startGuards()
+    scheduleBackup() // 開始直播時相機已經被別的 APP 拿走
     return true
   }
 
@@ -548,6 +557,7 @@ class StreamController(private val app: Context) {
   }
 
   fun stopStream() {
+    stopBackup()
     if (autoRecording && isRecording) toggleRecord()
     autoRecording = false
     for (route in active.keys.toList()) {
@@ -946,6 +956,7 @@ class StreamController(private val app: Context) {
       updateEffects(effects)
     }
     if (o.cameraOff != n.cameraOff) syncLayers()
+    if (o.backup != n.backup) { if (n.backup.on) scheduleBackup() else stopBackup() }
     if (o.fill != n.fill) runCatching {
       stream.getGlInterface().setAspectRatioMode(if (n.fill) AspectRatioMode.Fill else AspectRatioMode.Adjust)
     }
@@ -956,9 +967,9 @@ class StreamController(private val app: Context) {
       else runCatching { stream.prepareAudio(AUDIO_RATE, true, audioBitrate, false, n.noiseSuppress) }
     }
     if (o.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
-        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false, quietLive = true, declineCalls = false) !=
+        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false, quietLive = true, declineCalls = false, backup = BackupMedia()) !=
       n.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
-        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false, quietLive = true, declineCalls = false)) applyCameraSettings()
+        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false, quietLive = true, declineCalls = false, backup = BackupMedia())) applyCameraSettings()
   }
 
   // ---------- 手動對焦 ----------
@@ -970,6 +981,12 @@ class StreamController(private val app: Context) {
   var focusPoint by mutableStateOf(0.5f to 0.5f); private set
   /** 每次調整或點畫面就加一，對焦輔助跟著出現 */
   var focusTouch by mutableIntStateOf(0); private set
+
+  /** 放大鏡目前的畫面；沒在調整時是 null。放在對焦條旁邊一起排版，才不會蓋到別的按鈕 */
+  var focusLoupe by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null); internal set
+
+  /** 不改焦距，只把放大鏡和邊緣上色叫出來 */
+  fun showFocusAssist() { focusTouch++ }
 
   private var focusQueued = false
 
@@ -985,6 +1002,7 @@ class StreamController(private val app: Context) {
         runCatching { cam?.setCustomOnCaptureCompletedCallback(null) }
         val f = diopter?.takeIf { camInfo.minFocus > 0f }?.let { (it / camInfo.minFocus).coerceIn(0f, 1f) } ?: controls.focus
         updateControls(controls.copy(manualFocus = true, focus = f))
+        focusOpen = true
         focusTouch++
       }
     }
@@ -1309,7 +1327,7 @@ class StreamController(private val app: Context) {
     override fun onCameraChanged(facing: CameraHelper.Facing) {}
     override fun onCameraOpened() {
       main.post {
-        if (cameraLost) { cameraLost = false; main.removeCallbacks(cameraRetry); message = "相機已經恢復" }
+        if (cameraLost) { cameraLost = false; main.removeCallbacks(cameraRetry); message = "相機已經恢復"; onCameraBack() }
         applyPendingZoom()
         // 相機重開後，手動對焦、曝光、白平衡、閃光燈都要重新套用
         main.postDelayed({ refreshCamInfo(); applyCameraSettings() }, 250)
@@ -1334,7 +1352,7 @@ class StreamController(private val app: Context) {
   private val cameraRetry = object : Runnable {
     override fun run() {
       if (!cameraLost) return
-      if (!isBusy && !stream.isOnPreview) { cameraLost = false; return }
+      if (!isBusy && !stream.isOnPreview) { cameraLost = false; onCameraBack(); return }
       runCatching { (stream.videoSource as? Camera2Source)?.restart() }
       main.removeCallbacks(this)
       main.postDelayed(this, 3000)
@@ -1346,6 +1364,96 @@ class StreamController(private val app: Context) {
     if (isBusy) message = "相機正被其他 APP 使用，直播會停在最後一格畫面；對方用完會自動恢復"
     main.removeCallbacks(cameraRetry)
     main.postDelayed(cameraRetry, 1500)
+    outage.onLost(SystemClock.elapsedRealtime())
+    main.removeCallbacks(backupStop)
+    scheduleBackup()
+  }
+
+  // ---------- 相機中斷太久：自動播備用影片（見 BackupMedia.kt） ----------
+
+  private val outage = CameraOutage()
+  /** 正在播的備用影片、音樂（不在圖層清單裡，使用者看不到也不會存檔） */
+  private var backupLayer: Layer? = null
+  /** 備用影片播出中；沒選檔案時只有圖卡 */
+  var backupOn by mutableStateOf(false); private set
+  /** 要不要顯示「訊號中斷」圖卡：沒有影片畫面（音樂、沒選檔案、檔案打不開）時 */
+  private var backupCard = false
+
+  private val backupStart = Runnable { startBackup() }
+  private val backupStop = Runnable { stopBackup() }
+
+  private fun scheduleBackup() {
+    main.removeCallbacks(backupStart)
+    if (link == LinkState.IDLE || backupOn || !controls.backup.on) return
+    outage.waitMs(SystemClock.elapsedRealtime(), controls.backup.seconds)?.let { main.postDelayed(backupStart, it) }
+  }
+
+  private fun onCameraBack() {
+    outage.onBack(SystemClock.elapsedRealtime())
+    main.removeCallbacks(backupStart)
+    if (backupOn) main.postDelayed(backupStop, CameraOutage.STABLE_MS)
+  }
+
+  private fun startBackup() {
+    // 使用者自己關掉相機畫面時，本來就不靠相機，不用換
+    if (!cameraLost || link == LinkState.IDLE || backupOn || !controls.backup.on || controls.cameraOff) return
+    backupLayer = controls.backup.toLayer()
+    backupCard = backupLayer?.kind != LayerKind.VIDEO
+    backupOn = true
+    mixer.micHold = true
+    syncLayers()
+    syncMedia()
+    message = "相機中斷超過 ${controls.backup.seconds} 秒，直播正在播備用畫面、麥克風暫時關閉；相機恢復後自動切回"
+  }
+
+  private fun stopBackup() {
+    main.removeCallbacks(backupStart)
+    main.removeCallbacks(backupStop)
+    if (!backupOn) return
+    backupOn = false
+    backupLayer = null
+    mixer.micHold = false
+    syncLayers()
+    syncMedia()
+  }
+
+  /** 備用影片打不開：改顯示圖卡 */
+  private fun onBackupFailed() {
+    if (!backupOn || backupCard) return
+    backupCard = true
+    filters.remove(BACKCARD)?.let { stream.getGlInterface().removeFilter(it) }
+    chain.remove(BACKCARD)
+    syncLayers()
+  }
+
+  private fun backupBackground(): Bitmap {
+    if (!backupCard) return Bitmap.createBitmap(16, 9, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.BLACK) }
+    val w = quality.outWidth; val h = quality.outHeight
+    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+      eraseColor(android.graphics.Color.rgb(18, 21, 28))
+      val canvas = android.graphics.Canvas(this)
+      val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textAlign = android.graphics.Paint.Align.CENTER }
+      val unit = minOf(w, h) / 1080f
+      paint.color = android.graphics.Color.WHITE; paint.textSize = 96 * unit; paint.isFakeBoldText = true
+      canvas.drawText("訊號中斷", w / 2f, h / 2f - 20 * unit, paint)
+      paint.color = android.graphics.Color.rgb(163, 169, 179); paint.textSize = 48 * unit; paint.isFakeBoldText = false
+      canvas.drawText("馬上回來，請稍候", w / 2f, h / 2f + 80 * unit, paint)
+    }
+  }
+
+  /** 選備用影片或音樂；和圖層一樣只記住檔案網址，不複製 */
+  fun setBackupMedia(uri: Uri, video: Boolean) {
+    runCatching { app.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    thread(name = "backupMedia") {
+      val size = if (video) videoSize(uri) else 0 to 0
+      val name = displayName(uri) ?: if (video) "影片" else "音樂"
+      main.post {
+        if (size == null) { message = "這個影片檔讀不到"; return@post }
+        updateControls(controls.copy(backup = controls.backup.copy(on = true, uri = uri.toString(), name = name, video = video,
+          w = size.first, h = size.second)))
+        message = "備用${if (video) "影片" else "音樂"}已設為「$name」"
+      }
+    }
   }
 
   private fun applyPendingZoom() {
@@ -1506,6 +1614,7 @@ class StreamController(private val app: Context) {
   private fun syncLayers() {
     val gl = stream.getGlInterface()
     val want = (if (controls.cameraOff) listOf(CAMOFF) else emptyList()) +
+      (if (backupOn) listOf(BACKCARD) else emptyList()) + listOfNotNull(backupLayer?.takeIf { it.kind.visual }?.id) +
       layers.filter { it.kind.visual && (it.visible || it.id in fadingOut) }.map { it.id }
     chain.toList().filter { it !in want }.forEach { id ->
       filters.remove(id)?.let { gl.removeFilter(it) }
@@ -1527,6 +1636,12 @@ class StreamController(private val app: Context) {
           setImage(Bitmap.createBitmap(16, 9, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.BLACK) })
           setScale(100f, 100f); setPosition(0f, 0f)
         }
+        gl.addFilter(colorFilters.size + pos, f)
+        filters[id] = f; chain.add(pos, id); pos++
+        continue
+      }
+      if (id == BACKCARD) {
+        val f = ImageObjectFilterRender().apply { setImage(backupBackground()); setScale(100f, 100f); setPosition(0f, 0f) }
         gl.addFilter(colorFilters.size + pos, f)
         filters[id] = f; chain.add(pos, id); pos++
         continue
@@ -1575,6 +1690,7 @@ class StreamController(private val app: Context) {
 
   private val filters = HashMap<String, BaseObjectFilterRender>()
   private val CAMOFF = "__camera_off__"
+  private val BACKCARD = "__backup_card__"
   /** GIF 解碼很花時間，同一個圖層重複使用同一個濾鏡 */
   private val gifFilters = HashMap<String, ReusableGifFilter>()
   private val bitmaps = HashMap<String, Bitmap>()
@@ -1586,7 +1702,7 @@ class StreamController(private val app: Context) {
   private val fadingOut = HashSet<String>()
   private val layerDir get() = File(app.filesDir, "layers").apply { mkdirs() }
 
-  fun layer(id: String) = layers.firstOrNull { it.id == id }
+  fun layer(id: String) = if (id == BackupMedia.ID) backupLayer else layers.firstOrNull { it.id == id }
 
   /** 輸出畫面上圖層的大小（像素）；姓名標要先畫出來才知道 */
   fun layerSize(l: Layer): Pair<Int, Int> = when (l.kind) {
@@ -1598,6 +1714,7 @@ class StreamController(private val app: Context) {
   /** 目前輸出方向下的位置（沒調整過就是自動擺放） */
   fun placementOf(l: Layer): Placement {
     val (w, h) = layerSize(l)
+    if (l.id == BackupMedia.ID) return Fit.contain(w, h, quality.outWidth, quality.outHeight)
     return l.placement(quality.portrait)
       ?: l.widget?.let { Fit.anchored(it.type.anchor, w, h, quality.outWidth, quality.outHeight) }
       ?: Fit.auto(l.kind, w, h, quality.outWidth, quality.outHeight)
@@ -1841,7 +1958,7 @@ class StreamController(private val app: Context) {
 
   /** 顯示中的影片／音樂要播放，隱藏或刪掉的就停掉 */
   private fun syncMedia() {
-    val want = layers.filter { it.kind.media && (it.visible || it.id in fadingOut) }.associateBy { it.id }
+    val want = (layers.filter { it.kind.media && (it.visible || it.id in fadingOut) } + listOfNotNull(backupLayer)).associateBy { it.id }
     (players.keys + tracks.keys).toSet().forEach { if (it !in want) stopMedia(it) }
     want.values.forEach { l ->
       when (l.kind) {
@@ -1874,12 +1991,15 @@ class StreamController(private val app: Context) {
         mixer.add(track)
       }
       p.setOnCompletionListener { if (!l.loop) main.post { setLayerVisible(l.id, false) } }
-      p.setOnErrorListener { _, _, _ -> main.post { message = "影片「${l.name}」無法播放" }; true }
+      p.setOnErrorListener { _, _, _ ->
+        main.post { message = "影片「${l.name}」無法播放"; if (l.id == BackupMedia.ID) onBackupFailed() }; true
+      }
       p.prepareAsync()
     }.onFailure {
       message = "影片「${l.name}」打不開，可能已被刪除或沒有讀取權限"
       players.remove(l.id)
       p.release()
+      if (l.id == BackupMedia.ID) onBackupFailed()
     }
   }
 
@@ -1969,27 +2089,30 @@ class StreamController(private val app: Context) {
     addLayer(Layer(newId(), LayerKind.LOGO, "Meikou Live Logo", source = "res:logo", srcW = b.width, srcH = b.height))
   }
 
+  /** 影片轉正後的寬高；不是影片或讀不到時是 null */
+  private fun videoSize(uri: Uri): Pair<Int, Int>? = runCatching {
+    val r = MediaMetadataRetriever()
+    try {
+      r.setDataSource(app, uri)
+      fun num(key: Int) = r.extractMetadata(key)?.toIntOrNull() ?: 0
+      val w = num(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+      val h = num(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+      val rot = num(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+      if (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != "yes" || w <= 0 || h <= 0) null
+      else if (rot == 90 || rot == 270) h to w else w to h
+    } finally { r.release() }
+  }.getOrNull()
+
   /** 影片、音樂不複製（可能很大），記住檔案網址並保留讀取權限 */
   fun addMedia(uri: Uri, video: Boolean) {
     runCatching { app.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     thread(name = "addMedia") {
-      var w = 0; var h = 0; var hasVideo = false
-      runCatching {
-        MediaMetadataRetriever().apply {
-          setDataSource(app, uri)
-          hasVideo = extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes"
-          w = extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-          h = extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-          val rot = extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-          if (rot == 90 || rot == 270) { val t = w; w = h; h = t }
-          release()
-        }
-      }
+      val size = if (video) videoSize(uri) else null
       val name = displayName(uri) ?: if (video) "影片" else "音樂"
       main.post {
-        if (video && (!hasVideo || w <= 0)) { message = "這個影片檔讀不到"; return@post }
-        if (video) {
-          addLayer(Layer(newId(), LayerKind.VIDEO, name, source = uri.toString(), srcW = w, srcH = h))
+        if (video && size == null) { message = "這個影片檔讀不到"; return@post }
+        if (size != null) {
+          addLayer(Layer(newId(), LayerKind.VIDEO, name, source = uri.toString(), srcW = size.first, srcH = size.second))
           message = "已加入影片「$name」，播完會自動隱藏；直播或錄影時會連聲音一起送出"
         } else {
           addLayer(Layer(newId(), LayerKind.MUSIC, name, visible = false, source = uri.toString(), loop = true, volume = 0.6f))
