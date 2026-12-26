@@ -19,7 +19,7 @@ import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.then
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
@@ -40,6 +40,7 @@ import org.junit.runner.RunWith
 /** 每一個畫面，直式、橫式，三種手機大小：東西不能疊在一起、超出畫面、被切掉或小到按不到。畫面清單在 Screens.kt */
 @RunWith(AndroidJUnit4::class)
 class ScreenLayoutDeviceTest {
+  // v2：重畫都排在測試時鐘上，不會在別的執行緒和主執行緒同時改畫面（舊版在 APP 背景有動作時會弄壞畫面資料而當掉）
   @get:Rule val rule = createComposeRule()
 
   private class Phone(val name: String, val w: Int, val h: Int, val font: Float, val cutout: Int)
