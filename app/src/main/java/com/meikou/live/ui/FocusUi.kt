@@ -2,6 +2,7 @@ package com.meikou.live.ui
 
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.PixelCopy
@@ -143,7 +144,7 @@ private fun FocusSlider(c: StreamController, modifier: Modifier) {
     }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       Text("手動對焦 · ${FocusMath.distanceLabel(f, c.camInfo.minFocus)}", color = C.Text, fontSize = 11.sp, maxLines = 1)
-      Text("綠色＝清楚 · 點畫面選位置", color = C.Muted, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.End,
+      if (Build.VERSION.SDK_INT >= 26) Text("綠色＝清楚 · 點畫面選位置", color = C.Muted, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.End,
         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
   }
@@ -220,6 +221,7 @@ private class PreviewSampler {
   private var mask = IntArray(0)
 
   suspend fun sample(view: SurfaceView, src: Rect, outPerScreen: Float, point: Pair<Float, Float>): AssistFrame? {
+    if (Build.VERSION.SDK_INT < 26) return null // 只抓一部分畫面要 Android 8；更舊的手機只有滑桿和距離
     // 不放大（沒有意義），短邊最多 1080（省電）
     val k = min(min(1f, outPerScreen), 1080f / min(src.width(), src.height()))
     val w = (src.width() * k).toInt()
