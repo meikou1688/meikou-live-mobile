@@ -107,6 +107,7 @@ fun LiveOverlay(
     Box(Modifier.fillMaxSize()) {
       Box(Modifier.padding(16.dp)) { header() }
       Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        FocusBar(c, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
         ZoomChips(c, Modifier.padding(bottom = 10.dp))
         if (showChat) ChatPanel(c, Modifier.padding(start = 12.dp, end = 72.dp, bottom = 10.dp).fillMaxWidth())
         Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) { strip(Modifier) }
@@ -134,6 +135,7 @@ fun LiveOverlay(
       ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           if (showChat) ChatPanel(c, Modifier.widthIn(max = 340.dp))
+          FocusBar(c)
           strip(Modifier)
         }
         ZoomChips(c)
@@ -305,6 +307,13 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
           Icon(painterResource(R.drawable.ic_focus_lock), null, tint = Color.White, modifier = Modifier.size(18.dp))
           Text(if (c.aeAfLocked) "AE/AF 已鎖定" else "AE/AF 鎖定", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
+        // 連導播機時沒有控制面板，在這裡切換手動對焦
+        if (c.camInfo.minFocus > 0f) Box(
+          Modifier.size(44.dp).clip(CircleShape).background(if (c.manualFocusOn) C.Green else Color(0xB80E0F12))
+            .clickable(role = Role.Switch) { c.setManualFocus(!c.controls.manualFocus) }
+            .semantics { contentDescription = if (c.manualFocusOn) "手動對焦中，點一下回到自動" else "自動對焦中，點一下改手動" },
+          contentAlignment = Alignment.Center,
+        ) { Text(if (c.manualFocusOn) "MF" else "AF", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
         GlassIcon(R.drawable.ic_moon, "螢幕變暗省電", onDim, bg = Color(0xB80E0F12))
         GlassIcon(R.drawable.ic_tune, "連線設定", onSettings, bg = Color(0xB80E0F12))
       }
@@ -312,12 +321,13 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
     if (landscape) {
       Box(Modifier.align(Alignment.BottomStart).padding(18.dp)) { info() }
       Box(Modifier.align(Alignment.BottomEnd).padding(18.dp)) { buttons() }
+      FocusBar(c, Modifier.align(Alignment.BottomCenter).padding(bottom = 74.dp))
     } else {
       Column(
         Modifier.align(Alignment.BottomCenter).padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) { info(); buttons() }
+      ) { FocusBar(c); info(); buttons() }
     }
   }
 }

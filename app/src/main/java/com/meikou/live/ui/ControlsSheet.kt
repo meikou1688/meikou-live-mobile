@@ -96,10 +96,11 @@ fun ControlsSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit, 
       ToggleLine("防手震", "電子＋光學防手震（手機支援的話）", k.stabilization) { set(k.copy(stabilization = it)) }
       Divider()
       Line("對焦") {
-        ChipRow(listOf(false to "AF 自動", true to "MF 手動"), k.manualFocus, enabled = c.camInfo.minFocus > 0f) { set(k.copy(manualFocus = it)) }
+        ChipRow(listOf(false to "AF 自動", true to "MF 手動"), k.manualFocus, enabled = c.camInfo.minFocus > 0f) { c.setManualFocus(it) }
       }
       if (k.manualFocus) {
         SliderLine("遠", "近", k.focus, 0f..1f) { set(k.copy(focus = it)) }
+        Hint("關掉這個面板後，畫面上也有對焦條：邊拖邊看，清楚的邊緣會變綠色。")
       }
       Divider()
       Row(Modifier.fillMaxWidth().height(52.dp).clickable { pro = !pro }, verticalAlignment = Alignment.CenterVertically) {
