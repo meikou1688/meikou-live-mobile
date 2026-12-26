@@ -1,0 +1,52 @@
+--- a/encoder/src/main/java/com/pedro/encoder/input/gl/render/MainRender.kt
++++ b/encoder/src/main/java/com/pedro/encoder/input/gl/render/MainRender.kt
+@@ -106,7 +106,10 @@
+     screenRender.release()
+   }
+ 
++  // Meikou: filter changes are queued, so the list can be shorter than when the change was requested
++  // (render restarted in the middle). A wrong position must never crash the render thread and stop the live.
+   private fun setFilter(position: Int, baseFilterRender: BaseFilterRender) {
++    if (position !in filterRenders.indices) return
+     filterRenders[position].releaseFilter()
+     filterRenders[position] = baseFilterRender
+     baseFilterRender.initGl(width, height, context, previewWidth, previewHeight)
+@@ -120,7 +123,7 @@
+   }
+ 
+   private fun addFilter(position: Int, baseFilterRender: BaseFilterRender) {
+-    filterRenders.add(position, baseFilterRender)
++    filterRenders.add(position.coerceIn(0, filterRenders.size), baseFilterRender)
+     baseFilterRender.initGl(width, height, context, previewWidth, previewHeight)
+     baseFilterRender.initFBOLink()
+   }
+@@ -131,6 +134,7 @@
+   }
+ 
+   private fun removeFilter(position: Int) {
++    if (position !in filterRenders.indices) return
+     filterRenders.removeAt(position).releaseFilter()
+   }
+ 
+--- a/library/src/main/java/com/pedro/library/view/GlStreamInterface.kt
++++ b/library/src/main/java/com/pedro/library/view/GlStreamInterface.kt
+@@ -264,8 +264,8 @@
+     if (!filterQueue.isEmpty() && mainRender.isReady()) {
+       try {
+         if (surfaceManager.makeCurrent()) {
+-          val filter = filterQueue.take()
+-          mainRender.setFilterAction(filter.filterAction, filter.position, filter.baseFilterRender)
++          // Meikou: poll, clearFilters can empty the queue at any moment and take would block the render
++          filterQueue.poll()?.let { mainRender.setFilterAction(it.filterAction, it.position, it.baseFilterRender) }
+         }
+       } catch (_: InterruptedException) {
+         Thread.currentThread().interrupt()
+@@ -543,6 +543,8 @@
+   }
+ 
+   override fun clearFilters() {
++    // Meikou: changes still waiting belong to the list that is being cleared
++    filterQueue.clear()
+     filterQueue.add(Filter(FilterAction.CLEAR, 0, NoFilterRender()))
+   }
+ 

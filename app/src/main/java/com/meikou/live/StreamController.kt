@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.SurfaceView
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pedro.common.socket.java.TcpStreamSocketJava
@@ -103,7 +104,7 @@ class StreamController(private val app: Context) {
   /** 遙控器按了一下（畫面那邊會照目前模式執行主按鈕） */
   var remoteTick by mutableStateOf(0); private set
   /** 目前相機的能力（曝光範圍、ISO、對焦距離、閃光燈） */
-  var camInfo by mutableStateOf(CamInfo()); private set
+  var camInfo by mutableStateOf(CamInfo()); internal set
   private var autoRecording = false
 
   /** 實際送出的每秒畫格數（直播／錄影時才有） */
@@ -113,12 +114,20 @@ class StreamController(private val app: Context) {
   var charging by mutableStateOf(false); private set
   /** 目前網路：wifi／行動網路／有線／沒有 */
   var netType by mutableStateOf("none"); private set
+  /** 控制面板（待機的下方／右側面板、直播的工具與結束、導播機的按鈕）是否展開；收起後只留一顆小按鈕 */
+  var panelOpen by mutableStateOf(true)
+  /** 直播畫面上的音量、平台狀態是否展開（時間和狀態列一直都在） */
+  var infoOpen by mutableStateOf(true)
+  /** 直播畫面上的留言是否展開 */
+  var chatOpen by mutableStateOf(true)
   /** 側邊工具列是否展開 */
   var toolsOpen by mutableStateOf(true)
   /** 變焦按鈕是否展開 */
   var zoomOpen by mutableStateOf(true)
   /** 畫面上的圖層快捷列是否展開 */
   var stripOpen by mutableStateOf(true)
+  /** 手動對焦條；收起時只留一顆「MF」小按鈕，放大鏡和邊緣上色也一起關 */
+  var focusOpen by mutableStateOf(true)
   /** 從快捷列要求編輯的小工具 */
   var editWidgetId by mutableStateOf<String?>(null)
   /** 文字分頁正在編輯的姓名標（null＝新增） */
@@ -317,6 +326,8 @@ class StreamController(private val app: Context) {
 
   fun attachPreview(view: SurfaceView) {
     surface = view
+    // 切到別的 APP 再回來：預覽停過，RootEncoder 已經把美顏和圖層都清掉，要先放回去再開始
+    if (prepared && !stream.getGlInterface().isRunning) applyEffects()
     if (!prepared) { plan = platformPlan(); prepare() }
     if (prepared && !stream.isOnPreview) stream.startPreview(view)
     syncGlOrientation()
@@ -329,6 +340,9 @@ class StreamController(private val app: Context) {
 
   /** 螢幕變暗省電時不畫手機上的預覽；直播、錄影的畫面照常送出 */
   fun setPreviewPaused(paused: Boolean) = stream.getGlInterface().setPreviewEnabled(!paused)
+
+  /** 手機上的預覽；對焦輔助從這裡讀畫面 */
+  val previewView: SurfaceView? get() = surface
 
   fun detachPreview() {
     if (stream.isOnPreview) stream.stopPreview()
@@ -836,6 +850,7 @@ class StreamController(private val app: Context) {
   // ---------- 相機與麥克風 ----------
 
   fun switchCamera() {
+    finishAf(null)
     (stream.videoSource as? Camera2Source)?.let {
       it.switchCamera()
       frontCamera = it.getCameraFacing() == CameraHelper.Facing.FRONT
@@ -960,6 +975,104 @@ class StreamController(private val app: Context) {
         noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false, quietLive = true, declineCalls = false, backup = BackupMedia())) applyCameraSettings()
   }
 
+  // ---------- 手動對焦 ----------
+
+  /** 正在用手動對焦，而且這顆鏡頭能調（定焦鏡頭不能） */
+  val manualFocusOn: Boolean get() = controls.manualFocus && camInfo.minFocus > 0f
+
+  /** 放大鏡看的位置（佔整個預覽的比例） */
+  var focusPoint by mutableStateOf(0.5f to 0.5f); private set
+  /** 每次調整或點畫面就加一，對焦輔助跟著出現 */
+  var focusTouch by mutableIntStateOf(0); private set
+
+  /** 放大鏡目前的畫面；沒在調整時是 null。放在對焦條旁邊一起排版，才不會蓋到別的按鈕 */
+  var focusLoupe by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null); internal set
+
+  /** 不改焦距，只把放大鏡和邊緣上色叫出來 */
+  fun showFocusAssist() { focusTouch++ }
+
+  private var focusQueued = false
+
+  /** 自動對焦時點畫面的方框；沒有時是 null。只畫在手機上，不會出現在直播和錄影裡 */
+  var afBox by mutableStateOf<AfBox?>(null); private set
+  private val afTimeout = Runnable { finishAf(afWatch?.onTimeout()) }
+  private val afHide = Runnable { afBox = null }
+  private var afWatch: AfWatch? = null
+
+  private fun startAf(cam: Camera2Source, x: Float, y: Float) {
+    main.removeCallbacks(afHide)
+    main.removeCallbacks(afTimeout)
+    val watch = afWatch ?: AfWatch().also { afWatch = it }
+    watch.tap()
+    afBox = AfBox(x, y)
+    cam.setCustomOnCaptureCompletedCallback { _, request, result ->
+      val trigger = request.get(CaptureRequest.CONTROL_AF_TRIGGER) == CaptureRequest.CONTROL_AF_TRIGGER_START
+      val r = watch.onResult(trigger, result.get(android.hardware.camera2.CaptureResult.CONTROL_AF_STATE))
+      if (r != null) main.post { if (afWatch === watch && afBox?.result == AfResult.SEARCHING) finishAf(r) }
+    }
+    main.postDelayed(afTimeout, 3000)
+  }
+
+  /** result 是 null：不知道有沒有對到，方框直接消失 */
+  private fun finishAf(result: AfResult?) {
+    main.removeCallbacks(afTimeout)
+    main.removeCallbacks(afHide)
+    if (afWatch != null) runCatching { (stream.videoSource as? Camera2Source)?.setCustomOnCaptureCompletedCallback(null) }
+    afWatch = null
+    afBox = if (result == null) null else afBox?.copy(result = result)
+    if (afBox != null) main.postDelayed(afHide, 2000)
+  }
+
+  /** 切換手動／自動對焦。切到手動時從自動對焦目前的位置接著調，不會突然整個變模糊 */
+  fun setManualFocus(on: Boolean) {
+    if (on == controls.manualFocus) return
+    finishAf(null)
+    if (!on) { updateControls(controls.copy(manualFocus = false)); return }
+    val cam = stream.videoSource as? Camera2Source
+    var done = false
+    val finish = { diopter: Float? ->
+      if (!done) {
+        done = true
+        runCatching { cam?.setCustomOnCaptureCompletedCallback(null) }
+        val f = diopter?.takeIf { camInfo.minFocus > 0f }?.let { (it / camInfo.minFocus).coerceIn(0f, 1f) } ?: controls.focus
+        updateControls(controls.copy(manualFocus = true, focus = f))
+        focusOpen = true
+        focusTouch++
+      }
+    }
+    if (cam == null) { finish(null); return }
+    runCatching {
+      cam.setCustomOnCaptureCompletedCallback { _, _, result ->
+        val d = result.get(android.hardware.camera2.CaptureResult.LENS_FOCUS_DISTANCE)
+        main.post { finish(d) }
+      }
+      cam.setCustomRequest { } // 重新送一次設定，上面的回報才會開始
+    }
+    main.postDelayed({ finish(null) }, 400) // 有些手機不回報對焦距離
+  }
+
+  /** 拖動對焦條時馬上套到鏡頭上（每秒最多約 30 次），還不存檔 */
+  fun previewFocus(v: Float) {
+    controls = controls.copy(focus = v.coerceIn(0f, 1f))
+    focusTouch++
+    if (focusQueued) return
+    focusQueued = true
+    main.postDelayed({ focusQueued = false; applyFocusDistance() }, 33)
+  }
+
+  fun commitFocus() = controlsStore.save(controls)
+
+  private fun applyFocusDistance() {
+    if (!controls.manualFocus) return
+    val d = controls.focus * camInfo.minFocus
+    runCatching {
+      (stream.videoSource as? Camera2Source)?.setCustomRequest {
+        it.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+        it.set(CaptureRequest.LENS_FOCUS_DISTANCE, d)
+      }
+    }
+  }
+
   /** 把對焦、曝光、白平衡、防手震、閃光燈套到相機上（相機重開後也會再套一次） */
   fun applyCameraSettings() {
     val cam = stream.videoSource as? Camera2Source ?: return
@@ -972,8 +1085,7 @@ class StreamController(private val app: Context) {
     runCatching {
       if (k.manualFocus) {
         cam.disableAutoFocus()
-        val d = k.focus * camInfo.minFocus
-        cam.setCustomRequest { it.set(CaptureRequest.LENS_FOCUS_DISTANCE, d) }
+        applyFocusDistance()
       } else cam.enableAutoFocus()
     }
     runCatching {
@@ -1001,6 +1113,7 @@ class StreamController(private val app: Context) {
       val ch = cm.getCameraCharacteristics(cam.getCurrentCameraId())
       val ev = ch.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
       val iso = ch.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+      val oldMinFocus = camInfo.minFocus
       camInfo = CamInfo(
         evMin = ev?.lower ?: 0, evMax = ev?.upper ?: 0,
         evStep = ch.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toFloat() ?: 1f,
@@ -1010,6 +1123,10 @@ class StreamController(private val app: Context) {
         manualSensor = ch.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
           ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) == true,
       )
+      if (controls.manualFocus) {
+        val f = FocusMath.keepDistance(controls.focus, oldMinFocus, camInfo.minFocus)
+        if (f != controls.focus) controls = controls.copy(focus = f)
+      }
     }
   }
 
@@ -1429,22 +1546,64 @@ class StreamController(private val app: Context) {
     zoom = z
   }
 
-  /** 點畫面對焦（鎖定時不動作） */
+  /** 點畫面：自動對焦時對點到的地方對焦（鎖定時不動作）；手動對焦時改成選放大鏡要看的地方 */
   fun tapToFocus(view: android.view.View, event: android.view.MotionEvent) {
+    if (view.width == 0 || view.height == 0) return
+    if (manualFocusOn) {
+      focusPoint = (event.x / view.width).coerceIn(0f, 1f) to (event.y / view.height).coerceIn(0f, 1f)
+      focusTouch++
+      return
+    }
     if (aeAfLocked) return
-    (stream.videoSource as? Camera2Source)?.tapToFocus(view, event)
+    val cam = stream.videoSource as? Camera2Source ?: return
+    val (sx, sy) = runCatching { sensorPoint(cam, view, event) }.getOrNull() ?: return
+    // 函式庫直接把「點在畫面的比例」當成感光元件上的比例，所以給它換算好的位置
+    val e = android.view.MotionEvent.obtain(event)
+    e.setLocation(sx * view.width, sy * view.height)
+    startAf(cam, event.x / view.width, event.y / view.height)
+    // 定焦鏡頭沒有對焦可言，不顯示方框
+    if (!runCatching { cam.tapToFocus(view, e) }.getOrDefault(false)) finishAf(null)
+    e.recycle()
+  }
+
+  private fun sensorPoint(cam: Camera2Source, view: android.view.View, event: android.view.MotionEvent): Pair<Float, Float>? {
+    val ch = (app.getSystemService(Context.CAMERA_SERVICE) as CameraManager).getCameraCharacteristics(cam.getCurrentCameraId())
+    val sensor = ch.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return null
+    val out = quality
+    val r = FocusMath.frameRect(view.width, view.height, out.outWidth, out.outHeight, controls.fill)
+    val u = (event.x - r.x) / r.w
+    val v = (event.y - r.y) / r.h
+    if (u !in 0f..1f || v !in 0f..1f) return null // 點在黑邊上
+    @Suppress("DEPRECATION")
+    val deg = when (view.display?.rotation) {
+      android.view.Surface.ROTATION_90 -> 90
+      android.view.Surface.ROTATION_180 -> 180
+      android.view.Surface.ROTATION_270 -> 270
+      else -> 0
+    }
+    val legacy = ch.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL) == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY
+    val ratioZoom = Build.VERSION.SDK_INT >= 30 && !legacy
+    return FocusMath.toSensor(
+      u, v, ch.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90, deg, frontCamera,
+      // Android 會把前鏡頭送到預覽的畫面左右翻轉；開「前鏡頭左右翻轉」時又翻一次
+      mirrored = frontCamera && !controls.mirrorFront,
+      sensorAspect = sensor.width().toFloat() / sensor.height(),
+      frameAspect = maxOf(out.outWidth, out.outHeight).toFloat() / minOf(out.outWidth, out.outHeight),
+      cropZoom = if (ratioZoom) 1f else zoom,
+    )
   }
 
   /** 鎖定對焦和曝光（當攝影機用時避免畫面忽明忽暗） */
   fun toggleAeAfLock() {
     val cam = stream.videoSource as? Camera2Source ?: return
+    finishAf(null)
     if (!aeAfLocked) {
       cam.disableAutoFocus()
       cam.enableExposureLock()
       aeAfLocked = true
     } else {
       cam.disableExposureLock()
-      cam.enableAutoFocus()
+      if (!controls.manualFocus) cam.enableAutoFocus() // 手動對焦時解除鎖定不能把焦距拉走
       aeAfLocked = false
     }
   }

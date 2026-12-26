@@ -85,7 +85,12 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          # 剛開機的模擬器還在忙，會漏掉聲音，先等一下；uptime 印出當時有多忙。
+          # 測試失敗時把當機紀錄印出來，不然只看得到「Process crashed」
+          script: |
+            ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+            sleep 20; adb shell uptime
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest || { adb shell uptime; adb logcat -d -b crash | tail -200; exit 1; }
 
       - name: 編譯 APK
         run: ./gradlew --no-daemon :app:assembleRelease

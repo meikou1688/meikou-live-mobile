@@ -1,5 +1,12 @@
 package com.meikou.live.ui
 
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.FlowRow
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,72 +90,110 @@ fun LiveOverlay(
   onMic: () -> Unit = {}, strip: @Composable (Modifier) -> Unit = {}, onControls: () -> Unit = {},
   onDim: () -> Unit = {},
 ) {
+  val hasChat = c.chatConfig.show && (c.chat.messages.isNotEmpty() || c.chat.status.isNotEmpty())
+  // 一直都在的只有時間和狀態列；音量、平台、留言都可以收起來
   val header: @Composable () -> Unit = {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        LiveBadge(c.liveSeconds, c.link == LinkState.RETRYING, c.link == LinkState.CONNECTING)
-        MicMediaMeters(c)
-        GlassIcon(R.drawable.ic_moon, "螢幕變暗省電", onDim)
-        if (!c.controls.showStats) ViewersPill(c)
-      }
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+      itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+      LiveBadge(c.liveSeconds, c.link == LinkState.RETRYING, c.link == LinkState.CONNECTING, open = c.infoOpen) { c.infoOpen = !c.infoOpen }
+      if (hasChat) FoldPill("留言", c.chatOpen) { c.chatOpen = !c.chatOpen }
       StatsBar(c)
       Row(
         Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        c.slots.values.forEach { SlotPill(it) }
-        if (!c.controls.showStats) NetworkPill(c)
+        // 有問題的平台排最前面，收起時也留著，斷線一定看得到
+        c.slots.values.forEach { if (it.state != SlotState.LIVE) SlotPill(it) }
+        if (c.infoOpen) {
+          GlassIcon(R.drawable.ic_moon, "螢幕變暗省電", onDim, size = 34.dp)
+          MicMediaMeters(c)
+          if (!c.controls.showStats) ViewersPill(c)
+        }
+        if (c.infoOpen) c.slots.values.forEach { if (it.state == SlotState.LIVE) SlotPill(it) }
+        if (!c.controls.showStats && (c.infoOpen || !c.networkOk)) NetworkPill(c)
       }
     }
   }
-  val showChat = c.chatConfig.show && (c.chat.messages.isNotEmpty() || c.chat.status.isNotEmpty())
+  val showChat = hasChat && c.chatOpen
 
   if (!landscape) {
-    Box(Modifier.fillMaxSize()) {
-      Box(Modifier.padding(16.dp)) { header() }
-      Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        ZoomChips(c, Modifier.padding(bottom = 10.dp))
-        if (showChat) ChatPanel(c, Modifier.padding(start = 12.dp, end = 72.dp, bottom = 10.dp).fillMaxWidth())
-        Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) { strip(Modifier) }
-        Row(
+    Column(Modifier.fillMaxSize()) {
+      Box(Modifier.padding(start = 10.dp, top = 10.dp, end = 10.dp, bottom = 8.dp)) { header() }
+      // 只用時間、狀態列以下的空間；留言用剩下的高度，放不下時留最新的，不會往上疊到其他東西
+      Column(
+        Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
+      ) {
+        if (showChat) ChatPanel(c, Modifier.weight(1f).padding(start = 10.dp, end = 64.dp).fillMaxWidth())
+        FocusBar(c, false, Modifier.padding(horizontal = 10.dp))
+        ZoomChips(c)
+        Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) { strip(Modifier) }
+        if (c.panelOpen) Column(
           Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(C.Panel)
-            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.Top,
+            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(C.Panel)
+            .swipe(vertical = true, towardsPositive = true) { c.panelOpen = false }
+            .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          LiveTools(c, onEffects, onMic = onMic, onControls = onControls)
-          EndButton(onEnd, Modifier.padding(top = 1.dp))
-        }
+          Handle(vertical = false) { c.panelOpen = false }
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+            LiveTools(c, onEffects, onMic = onMic, onControls = onControls)
+            EndButton(onEnd, Modifier.padding(top = 1.dp))
+          }
+        } else Box(Modifier.padding(bottom = 10.dp)) { ExpandButton(vertical = false, recording = false) { c.panelOpen = true } }
       }
     }
   } else {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-      // 右側五個按鈕：放不下文字時只顯示圖示
+      // 右側六個按鈕：放不下文字時只顯示圖示，面板也跟著變窄
       val labels = maxHeight >= labeledColumnHeight(6, 6.dp, extra = 24.dp)
-      Box(Modifier.padding(16.dp)) { header() }
-      // 下方：留言＋圖層快捷列，右邊是變焦
-      Row(
-        Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 104.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (showChat) ChatPanel(c, Modifier.widthIn(max = 340.dp))
-          strip(Modifier)
+      val panelW = if (!c.panelOpen) 34.dp else if (labels) 92.dp else 78.dp
+      Column(Modifier.fillMaxSize().padding(end = panelW)) {
+        Box(Modifier.padding(start = 12.dp, top = 10.dp, end = 8.dp, bottom = 6.dp)) { header() }
+        // 只用時間、狀態列以下的空間，由上往下：留言（放不下時留最新的）、對焦條、圖層快捷列＋變焦
+        Column(
+          Modifier.weight(1f).fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
+        ) {
+          if (showChat) ChatPanel(c, Modifier.weight(1f).widthIn(max = 340.dp))
+          FocusBar(c, true)
+          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) { strip(Modifier) }
+            ZoomChips(c)
+          }
         }
-        ZoomChips(c)
       }
-      Column(
-        Modifier.align(Alignment.CenterEnd).width(92.dp).fillMaxHeight()
-          .clip(RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)).background(C.Panel)
-          .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceEvenly,
+      if (c.panelOpen) Row(
+        Modifier.align(Alignment.CenterEnd).width(panelW).fillMaxHeight()
+          .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)).background(C.Panel)
+          .swipe(vertical = false, towardsPositive = true) { c.panelOpen = false },
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        LiveTools(c, onEffects, labels, onMic, onControls)
-        LabeledIcon(R.drawable.ic_stop, "結束", onEnd, bg = C.Red, tint = Color.White, showLabel = labels)
-      }
+        Handle(vertical = true) { c.panelOpen = false }
+        Column(
+          Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp, bottom = 8.dp, end = 6.dp),
+          horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly,
+        ) {
+          LiveTools(c, onEffects, labels, onMic, onControls)
+          LabeledIcon(R.drawable.ic_stop, "結束", onEnd, bg = C.Red, tint = Color.White, showLabel = labels)
+        }
+      } else Box(Modifier.align(Alignment.CenterEnd)) { ExpandButton(vertical = true, recording = false) { c.panelOpen = true } }
     }
+  }
+}
+
+/** 留言等資訊的開關：箭頭朝上＝打開中，點一下收起 */
+@Composable
+private fun FoldPill(text: String, open: Boolean, onClick: () -> Unit) {
+  Row(
+    Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(C.Glass).clickable(role = Role.Button, onClick = onClick)
+      .semantics { contentDescription = if (open) "收起$text" else "打開$text" }.padding(horizontal = 10.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    Text(text, color = if (open) C.Text else C.Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    Icon(painterResource(R.drawable.ic_chevron_down), null, tint = C.Text, modifier = Modifier.size(14.dp).rotate(if (open) 180f else 0f))
   }
 }
 
@@ -172,17 +217,32 @@ private fun SlotPill(s: SlotStatus) {
   Pill(s.label + suffix, dot = dot, color = if (s.state == SlotState.FAILED) C.Muted else C.Text)
 }
 
+/** 靠下排，從最新的往上放；放不下的整則不顯示，不會露出半則 */
 @Composable
 private fun ChatPanel(c: StreamController, modifier: Modifier) {
   val problems = c.chat.status.filterValues { it != "已連上留言" }
-  Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-    problems.forEach { (src, text) ->
-      Text(
-        "${src.short} · $text", color = C.Muted, fontSize = 11.sp, maxLines = 2,
-        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x990E0F12)).padding(horizontal = 10.dp, vertical = 4.dp),
-      )
+  Layout(
+    modifier = modifier,
+    content = {
+      problems.forEach { (src, text) ->
+        Text(
+          "${src.short} · $text", color = C.Muted, fontSize = 11.sp, maxLines = 2,
+          modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x990E0F12)).padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+      }
+      c.chat.messages.takeLast(6).forEach { ChatBubble(it) }
+    },
+  ) { items, limits ->
+    val gap = 5.dp.roundToPx()
+    val all = items.map { it.measure(Constraints(maxWidth = limits.maxWidth)) }
+    layout(limits.maxWidth, limits.maxHeight) {
+      var y = limits.maxHeight
+      for (p in all.asReversed()) {
+        if (y - p.height < 0) break
+        p.placeRelative(0, y - p.height)
+        y -= p.height + gap
+      }
     }
-    c.chat.messages.takeLast(6).forEach { ChatBubble(it) }
   }
 }
 
@@ -221,9 +281,9 @@ private fun LiveTools(c: StreamController, onEffects: (EffectsTab) -> Unit, labe
 private fun EndButton(onEnd: () -> Unit, modifier: Modifier = Modifier) {
   Box(
     modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(C.Red)
-      .clickable(role = Role.Button, onClick = onEnd).padding(horizontal = 20.dp),
+      .clickable(role = Role.Button, onClick = onEnd).padding(horizontal = 14.dp),
     contentAlignment = Alignment.Center,
-  ) { Text("結束", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+  ) { Text("結束", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
 }
 
 @Composable
@@ -251,17 +311,18 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
     // Tally：播出紅框、預覽綠框
     if (tallyColor != null) Box(Modifier.fillMaxSize().border(8.dp, tallyColor))
 
-    Row(
-      Modifier.align(Alignment.TopCenter).padding(top = 14.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically,
+    // 直式寬度放不下一整排：音量標換到第二行。名稱和 Tally 一直都在
+    FlowRow(
+      Modifier.align(Alignment.TopCenter).padding(start = 12.dp, end = 12.dp, top = 14.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp),
+      itemVerticalAlignment = Alignment.CenterVertically,
     ) {
       Box(
         Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(C.Glass).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
-      ) { Text(c.cameraLink.name, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+      ) { Text(c.cameraLink.name, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
       if (c.cameraLink.hasTally) TallyBadge(c)
-      MicMediaMeters(c)
+      if (c.panelOpen) MicMediaMeters(c)
     }
 
     val linkText = when (c.link) {
@@ -281,7 +342,7 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
       ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(if (linkOk) C.Green else Amber))
         Column {
-          Text(linkText, color = C.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+          Text(linkText, color = C.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
           health?.let { h ->
             Text(
               h.short, fontSize = 11.sp, maxLines = 1,
@@ -292,9 +353,9 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
       }
     }
     val buttons: @Composable () -> Unit = {
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-          Modifier.height(44.dp).clip(RoundedCornerShape(22.dp))
+          Modifier.weight(1f, fill = false).height(44.dp).clip(RoundedCornerShape(22.dp))
             .background(if (c.aeAfLocked) C.Blue else Color(0xB80E0F12))
             .clickable(role = Role.Switch, onClick = c::toggleAeAfLock)
             .semantics { contentDescription = "鎖定對焦與曝光" }
@@ -303,21 +364,40 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           Icon(painterResource(R.drawable.ic_focus_lock), null, tint = Color.White, modifier = Modifier.size(18.dp))
-          Text(if (c.aeAfLocked) "AE/AF 已鎖定" else "AE/AF 鎖定", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+          Text(if (c.aeAfLocked) "已鎖定" else "鎖定", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        // 連導播機時沒有控制面板，在這裡切換手動對焦
+        if (c.camInfo.minFocus > 0f) Box(
+          Modifier.size(44.dp).clip(CircleShape).background(if (c.manualFocusOn) C.Green else Color(0xB80E0F12))
+            .clickable(role = Role.Switch) { c.setManualFocus(!c.controls.manualFocus) }
+            .semantics { contentDescription = if (c.manualFocusOn) "手動對焦中，點一下回到自動" else "自動對焦中，點一下改手動" },
+          contentAlignment = Alignment.Center,
+        ) { Text(if (c.manualFocusOn) "MF" else "AF", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
         GlassIcon(R.drawable.ic_moon, "螢幕變暗省電", onDim, bg = Color(0xB80E0F12))
         GlassIcon(R.drawable.ic_tune, "連線設定", onSettings, bg = Color(0xB80E0F12))
+        Box(
+          Modifier.size(36.dp).clip(CircleShape).background(Color(0xB80E0F12)).clickable(role = Role.Button) { c.panelOpen = false }
+            .semantics { contentDescription = "收起控制列" },
+          contentAlignment = Alignment.Center,
+        ) { Icon(painterResource(R.drawable.ic_chevron_down), null, tint = C.Text, modifier = Modifier.size(16.dp)) }
       }
     }
-    if (landscape) {
-      Box(Modifier.align(Alignment.BottomStart).padding(18.dp)) { info() }
-      Box(Modifier.align(Alignment.BottomEnd).padding(18.dp)) { buttons() }
-    } else {
-      Column(
-        Modifier.align(Alignment.BottomCenter).padding(18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) { info(); buttons() }
+    // 收起時只留小按鈕；連線有問題時狀態還是會出現
+    val showInfo = c.panelOpen || !linkOk || (health?.lossPercent ?: 0f) >= LossRateController.BAD_LOSS
+    Column(
+      Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
+      horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      FocusBar(c, landscape)
+      if (!c.panelOpen) {
+        if (showInfo) info()
+        ExpandButton(vertical = false, recording = false) { c.panelOpen = true }
+      } else if (landscape) Row(
+        Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Box(Modifier.weight(1f).padding(end = 12.dp)) { info() } // 太長時縮短文字，不會疊到右邊按鈕
+        buttons()
+      } else { info(); buttons() }
     }
   }
 }
@@ -342,26 +422,29 @@ private fun TallyBadge(c: StreamController) {
 
 // ---------------- 共用：面板框 ----------------
 
-/** 直式從下方滑出、橫式從右側滑出的面板 */
+/** 直式從下方滑出、橫式從右側滑出的面板；最多佔畫面六成（直式）或一半（橫式），調整時還看得到直播畫面 */
 @Composable
 fun SheetFrame(
   landscape: Boolean,
   onClose: () -> Unit,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  Box(
+  BoxWithConstraints(
     Modifier.fillMaxSize()
       .background(Color(0x33000000))
       .clickable(remember { MutableInteractionSource() }, null, onClick = onClose),
   ) {
     val shape = if (landscape) RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
                 else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    val frame = if (landscape) Modifier.align(Alignment.CenterEnd).width(380.dp).fillMaxHeight()
-                else Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 640.dp)
+    val frame = if (landscape) Modifier.align(Alignment.CenterEnd).width(min(340.dp, maxWidth * 0.5f)).fillMaxHeight()
+                else Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight * 0.62f)
     Column(
       frame.clip(shape).background(C.Bg)
         .clickable(remember { MutableInteractionSource() }, null) {}
-        .windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
+        .windowInsetsPadding(
+          // 只避開面板真的碰到的那幾邊（橫式的瀏海在左邊、直式的在上面，和面板無關）
+          WindowInsets.safeDrawing.only(if (landscape) WindowInsetsSides.End + WindowInsetsSides.Vertical else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+        ).imePadding()
         .verticalScroll(rememberScrollState())
         .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 16.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),

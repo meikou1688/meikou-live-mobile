@@ -1,5 +1,6 @@
 package com.meikou.live.ui
 
+import androidx.compose.ui.BiasAlignment
 import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.view.MotionEvent
@@ -123,6 +124,9 @@ fun MeikouApp(
   Box(Modifier.fillMaxSize().background(Color.Black)) {
     CameraPreview(c, Modifier.fillMaxSize())
 
+    // 手動對焦：邊緣上色和放大鏡（在按鈕下面一層，不擋點擊）
+    if (editingLayer == null && !dimmed) { FocusAssist(c); AfBoxView(c) }
+
     if (editingLayer != null) {
       LayerEditOverlay(c, editingLayer!!, onDone = { editingLayer = null; sheet = Sheet.EFFECTS; tab = EffectsTab.LAYERS })
     } else if (!streaming) {
@@ -238,8 +242,9 @@ private fun MessageToast(c: StreamController) {
   LaunchedEffect(msg) {
     if (msg != null) { delay(3200); if (c.message == msg) c.message = null }
   }
-  Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 64.dp, start = 24.dp, end = 24.dp)) {
-    AnimatedVisibility(msg != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+  Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp)) {
+    // 放在中間偏上：上方是時間、狀態列、圖層，下方是控制面板，提示不要蓋住它們
+    AnimatedVisibility(msg != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(BiasAlignment(0f, 0.1f))) {
       Text(
         msg ?: "", color = C.Text, fontSize = 14.sp, textAlign = TextAlign.Center,
         modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xEE1F2227))
