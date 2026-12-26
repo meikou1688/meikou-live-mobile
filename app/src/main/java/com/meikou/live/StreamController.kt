@@ -225,11 +225,10 @@ class StreamController(private val app: Context) {
   private var recStartAt = 0L
   private var recFile: File? = null
   private val mixer = AudioMixer()
-  private val audioBitrate = 128_000
-  private var bitrateAdapter = newAdapter()
-
   /** 編碼器現在照哪個格式準備好 */
   private var plan = EncodePlan()
+  private val audioBitrate get() = plan.audioBitrate
+  private var bitrateAdapter = newAdapter()
 
   private fun canH265(q: Quality = quality) = EncoderCaps.supportsH265(q.outWidth, q.outHeight, q.fps)
 
@@ -311,7 +310,7 @@ class StreamController(private val app: Context) {
       stream.prepareVideo(q.resolution.long, q.resolution.short, q.maxVideoBitrate, q.fps, 2, rotation, profile)
     // 有些手機說支援這個等級，實際卻開不起來：退回交給手機決定（以前的做法）
     (video(profile) || (profile != -1 && video(-1))) &&
-      stream.prepareAudio(44_100, true, audioBitrate, false, controls.noiseSuppress)
+      stream.prepareAudio(AUDIO_RATE, true, audioBitrate, false, controls.noiseSuppress)
   } catch (e: IllegalArgumentException) {
     false
   }
@@ -950,7 +949,7 @@ class StreamController(private val app: Context) {
     mixer.fx.gain = n.micGain
     if (o.noiseSuppress != n.noiseSuppress) {
       if (isBusy) message = "噪音抑制會在下次開始直播或錄影時生效"
-      else runCatching { stream.prepareAudio(44_100, true, audioBitrate, false, n.noiseSuppress) }
+      else runCatching { stream.prepareAudio(AUDIO_RATE, true, audioBitrate, false, n.noiseSuppress) }
     }
     if (o.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
         noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false, quietLive = true, declineCalls = false) !=
