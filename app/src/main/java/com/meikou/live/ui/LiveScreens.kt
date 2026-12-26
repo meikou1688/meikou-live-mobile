@@ -87,7 +87,7 @@ fun LiveOverlay(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LiveBadge(c.liveSeconds, c.link == LinkState.RETRYING, c.link == LinkState.CONNECTING)
-        AudioMeter(c)
+        MicMediaMeters(c)
         GlassIcon(R.drawable.ic_moon, "螢幕變暗省電", onDim)
         if (!c.controls.showStats) ViewersPill(c)
       }
@@ -261,7 +261,7 @@ fun CameraLiveOverlay(c: StreamController, landscape: Boolean, onSettings: () ->
         contentAlignment = Alignment.Center,
       ) { Text(c.cameraLink.name, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
       if (c.cameraLink.hasTally) TallyBadge(c)
-      AudioMeter(c)
+      MicMediaMeters(c)
     }
 
     val linkText = when (c.link) {

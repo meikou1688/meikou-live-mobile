@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meikou.live.Layer
 import com.meikou.live.LayerKind
+import com.meikou.live.Levels
 import com.meikou.live.MicKind
 import com.meikou.live.MicRules
 import com.meikou.live.Pcm
@@ -84,29 +85,42 @@ import kotlin.math.max
 
 /**
  * 兩條很細的左右聲道音量標：讓人一眼知道「有在收音」。
- * 只在直播、錄影時有數值（那時麥克風才開著）；靜音時變灰。
+ * 只在直播、錄影時有數值（那時麥克風才開著）。
+ * 預設顯示實際送出去的聲音（麥克風＋影片音樂）：麥克風靜音時，影片有聲音一樣會動。
  */
 @Composable
-fun AudioMeter(c: StreamController, modifier: Modifier = Modifier) {
+fun AudioMeter(c: StreamController, modifier: Modifier = Modifier, levels: Levels = c.levels, label: String = "送出的音量") {
   val l = remember { mutableFloatStateOf(0f) }
   val r = remember { mutableFloatStateOf(0f) }
-  LaunchedEffect(Unit) {
+  LaunchedEffect(levels) {
     while (true) {
-      val lv = c.levels
+      val lv = levels
       val fresh = levelsFresh(lv.at)
       l.floatValue = meterStep(l.floatValue, if (fresh) Pcm.meter(lv.left) else 0f)
       r.floatValue = meterStep(r.floatValue, if (fresh) Pcm.meter(lv.right) else 0f)
       kotlinx.coroutines.delay(meterDelay(fresh, l.floatValue + r.floatValue))
     }
   }
-  val muted = c.micMuted
   Row(
     modifier.height(22.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x66000000)).padding(horizontal = 3.dp, vertical = 3.dp)
-      .semantics { contentDescription = if (muted) "麥克風已靜音" else "收音音量" },
+      .semantics { contentDescription = label },
     horizontalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    MeterBar(l, muted)
-    MeterBar(r, muted)
+    MeterBar(l)
+    MeterBar(r)
+  }
+}
+
+/** 直播、導播機畫面上的兩組音量標：麥克風一組、影片音樂一組；靜音的那組圖示變紅 */
+@Composable
+fun MicMediaMeters(c: StreamController, modifier: Modifier = Modifier) {
+  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+    Icon(painterResource(if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic), if (c.micMuted) "麥克風已靜音" else "麥克風",
+      tint = if (c.micMuted) C.Red else C.Text, modifier = Modifier.size(14.dp))
+    AudioMeter(c, levels = c.micLevels, label = "麥克風音量")
+    Icon(painterResource(R.drawable.ic_music), if (c.mediaMuted) "影片、音樂已靜音" else "影片、音樂",
+      tint = if (c.mediaMuted) C.Red else C.Text, modifier = Modifier.padding(start = 4.dp).size(14.dp))
+    AudioMeter(c, levels = c.mediaLevels, label = "影片、音樂音量")
   }
 }
 
@@ -126,11 +140,11 @@ private fun meterColor(v: Float) = when {
 
 /** 音量只在「畫」的時候讀，數值變動時只重畫這一小條，不用整排重新排版 */
 @Composable
-private fun MeterBar(level: FloatState, muted: Boolean) {
+private fun MeterBar(level: FloatState) {
   Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(1.5.dp)).background(Color(0x33FFFFFF)).drawBehind {
     val v = level.floatValue
-    val h = size.height * (if (muted) 0.08f else v.coerceIn(0.04f, 1f))
-    drawRect(if (muted) Color(0xFF6B7078) else meterColor(v), topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
+    val h = size.height * v.coerceIn(0.08f, 1f)
+    drawRect(if (v <= 0f) Color(0xFF6B7078) else meterColor(v), topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
   })
 }
 
@@ -191,21 +205,20 @@ private fun BatteryIcon(level: Int, charging: Boolean) {
   }
 }
 
-/** 橫的收音音量條 */
+/** 橫的麥克風音量條（旁邊是麥克風圖示） */
 @Composable
 private fun HMeter(c: StreamController) {
   val v = remember { mutableFloatStateOf(0f) }
   LaunchedEffect(Unit) {
     while (true) {
-      val lv = c.levels
+      val lv = c.micLevels
       val fresh = levelsFresh(lv.at)
       v.floatValue = meterStep(v.floatValue, if (fresh) Pcm.meter(max(lv.left, lv.right)) else 0f)
       kotlinx.coroutines.delay(meterDelay(fresh, v.floatValue))
     }
   }
-  val muted = c.micMuted
   Box(Modifier.size(44.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF)).drawBehind {
-    val x = if (muted) 0f else v.floatValue.coerceIn(0f, 1f)
+    val x = v.floatValue.coerceIn(0f, 1f)
     if (x > 0f) drawRoundRect(meterColor(x), size = Size(size.width * x, size.height), cornerRadius = CornerRadius(3.dp.toPx()))
   })
 }
@@ -425,7 +438,9 @@ private fun StripChip(
 fun MicSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit) {
   val m = c.mics
   SheetFrame(landscape, onClose) {
-    SheetHeader("收音來源", onClose)
+    SheetHeader("聲音", onClose)
+    AudioSwitches(c)
+    SectionLabel("收音來源")
     MicOption("自動（有外接麥克風就用外接）", "目前：" + (m.current?.name ?: "手機麥克風"), m.pref == MicRules.AUTO) { m.choose(MicRules.AUTO) }
     m.devices.forEach { d ->
       val tag = when (d.kind) {
@@ -437,7 +452,7 @@ fun MicSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit) {
       MicOption(d.name, tag, m.pref == d.key) { m.choose(d.key) }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      Text("目前音量", color = C.Muted, fontSize = 13.sp)
+      Text("送出的總音量", color = C.Muted, fontSize = 13.sp)
       AudioMeter(c)
       Text(if (c.isBusy) "" else "（直播或錄影時才會動）", color = C.Muted, fontSize = 12.sp)
     }
@@ -446,6 +461,28 @@ fun MicSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit) {
         "拔掉時自動換回手機麥克風，直播中也可以。iPhone 用的 Lightning 接收器不能用；有些接收器要在它的設定裡切到「手機／USB」模式。",
       color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp,
     )
+  }
+}
+
+/** 麥克風、影片音樂各自的開關和音量標，互不影響 */
+@Composable
+fun AudioSwitches(c: StreamController) {
+  AudioSwitch(if (c.micMuted) R.drawable.ic_mic_off else R.drawable.ic_mic, "麥克風",
+    if (c.micMuted) "已靜音，觀眾聽不到現場說話" else "現場說話會送出去", !c.micMuted, c, c.micLevels, c::toggleMic)
+  AudioSwitch(R.drawable.ic_music, "影片、音樂",
+    if (c.mediaMuted) "已靜音，觀眾聽不到影片和音樂" else "播放時會送出去，麥克風靜音也一樣", !c.mediaMuted, c, c.mediaLevels, c::toggleMedia)
+}
+
+@Composable
+private fun AudioSwitch(icon: Int, title: String, desc: String, on: Boolean, c: StreamController, levels: Levels, onToggle: () -> Unit) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Icon(painterResource(icon), null, tint = if (on) C.Text else C.Red, modifier = Modifier.size(22.dp))
+    Column(Modifier.weight(1f)) {
+      Text(title, color = C.Text, fontSize = 15.sp)
+      Text(desc, color = C.Muted, fontSize = 12.sp)
+    }
+    AudioMeter(c, levels = levels, label = "$title 音量")
+    MSwitch(on, { onToggle() })
   }
 }
 

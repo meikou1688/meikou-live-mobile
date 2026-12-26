@@ -154,13 +154,14 @@ fun ControlsSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit, 
     SectionLabel("音訊")
     Card {
       Row(Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onMic), verticalAlignment = Alignment.CenterVertically) {
-        Text("收音來源", color = C.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text("聲音開關、收音來源", color = C.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Text((c.mics.current?.name ?: "手機麥克風") + "  ›", color = C.Muted, fontSize = 14.sp)
       }
       Divider()
       ToggleLine("噪音抑制", "降低冷氣、風扇等背景雜音（下次開始直播／錄影時生效）", k.noiseSuppress) { set(k.copy(noiseSuppress = it)) }
       Divider()
-      Text("音訊混音器", color = C.Text, fontSize = 15.sp, modifier = Modifier.padding(top = 12.dp))
+      Text("音訊混音器", color = C.Text, fontSize = 15.sp, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+      AudioSwitches(c)
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("麥克風", color = C.Muted, fontSize = 13.sp, modifier = Modifier.width(64.dp))
         Box(Modifier.weight(1f)) { SliderLine(null, "${(k.micGain * 100).roundToInt()}%", k.micGain, 0f..2f) { set(k.copy(micGain = it)) } }
@@ -176,7 +177,7 @@ fun ControlsSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit, 
       }
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.padding(vertical = 6.dp)) {
-        Text("目前音量", color = C.Muted, fontSize = 12.sp); AudioMeter(c)
+        Text("送出的總音量", color = C.Muted, fontSize = 12.sp); AudioMeter(c)
       }
       Divider()
       Text("變聲器", color = C.Text, fontSize = 15.sp, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))

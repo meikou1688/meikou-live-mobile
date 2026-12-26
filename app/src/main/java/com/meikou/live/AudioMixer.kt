@@ -13,10 +13,12 @@ import kotlin.math.roundToInt
 /**
  * 把音樂、影片的聲音混進麥克風的聲音裡（直播、錄影時才會有聲音送出去）。
  * 手機本身不放出聲音，免得被麥克風收到變回音。
- * 麥克風靜音也在這裡做：只把麥克風那一路歸零，音樂照樣播。
+ * 兩路各自靜音、各自有音量標：麥克風靜音只把麥克風歸零，影片音樂靜音只是不混進去。
  */
 class AudioMixer : CustomAudioEffect() {
   @Volatile var micMuted = false
+  /** 影片、音樂靜音（和麥克風分開） */
+  @Volatile var mediaMuted = false
   private val tracks = CopyOnWriteArrayList<PcmTrack>()
   private var scratch = ShortArray(0)
 
@@ -26,23 +28,35 @@ class AudioMixer : CustomAudioEffect() {
 
   /** 最近一段送出去的聲音大小（左、右峰值 0–1）和時間，給音量標用 */
   val levels = Levels()
+  /** 分開的音量：只有麥克風、只有影片音樂 */
+  val micLevels = Levels()
+  val mediaLevels = Levels()
 
   /** 麥克風的音量和變聲 */
   val fx = VoiceFx()
 
   override fun process(pcmBuffer: ByteArray): ByteArray {
     if (micMuted) pcmBuffer.fill(0) else fx.process(pcmBuffer)
+    val now = android.os.SystemClock.elapsedRealtime()
+    val (ml, mr) = Pcm.peaks(pcmBuffer, stereo = true)
+    micLevels.set(ml, mr, now)
+    var vl = 0f; var vr = 0f
     if (tracks.isNotEmpty()) {
       val samples = pcmBuffer.size / 2
       if (scratch.size < samples) scratch = ShortArray(samples)
       val scratch = scratch
       for (t in tracks) {
+        // 靜音時也照樣讀：位置才會繼續往前，打開聲音時和畫面對得上
         val n = t.read(scratch, samples)
-        if (n > 0) Pcm.mixInto(pcmBuffer, scratch, n, t.volume)
+        if (n <= 0 || mediaMuted) continue
+        val (l, r) = Pcm.peaks(scratch, n)
+        vl = maxOf(vl, l * t.volume); vr = maxOf(vr, r * t.volume)
+        Pcm.mixInto(pcmBuffer, scratch, n, t.volume)
       }
     }
+    mediaLevels.set(vl.coerceAtMost(1f), vr.coerceAtMost(1f), now)
     val (l, r) = Pcm.peaks(pcmBuffer, stereo = true)
-    levels.left = l; levels.right = r; levels.at = android.os.SystemClock.elapsedRealtime()
+    levels.set(l, r, now)
     return pcmBuffer
   }
 }
@@ -51,6 +65,8 @@ class Levels {
   @Volatile var left = 0f
   @Volatile var right = 0f
   @Volatile var at = 0L
+
+  fun set(l: Float, r: Float, now: Long) { left = l; right = r; at = now }
 }
 
 /** 16-bit PCM 小工具（純函式，方便測試） */
@@ -66,6 +82,16 @@ object Pcm {
       i++
     }
     if (!stereo) r = l
+    return l / 32768f to r / 32768f
+  }
+
+  /** 立體聲交錯樣本前 n 個的左右峰值（0–1） */
+  fun peaks(src: ShortArray, n: Int): Pair<Float, Float> {
+    var l = 0; var r = 0
+    for (i in 0 until minOf(n, src.size)) {
+      val v = kotlin.math.abs(src[i].toInt())
+      if (i % 2 == 0) { if (v > l) l = v } else { if (v > r) r = v }
+    }
     return l / 32768f to r / 32768f
   }
 
