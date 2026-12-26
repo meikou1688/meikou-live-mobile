@@ -4,10 +4,10 @@ import android.Manifest
 import android.app.UiAutomation
 import android.content.Intent
 import android.graphics.Rect
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.view.MotionEvent
-import android.view.accessibility.AccessibilityNodeInfo
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -28,6 +33,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.roundToInt
 
 /**
  * 在真的 Android 上開 APP，直式和橫式都檢查：手動對焦條、放大鏡在畫面內，
@@ -50,33 +56,40 @@ class ManualFocusDeviceTest {
     return ok()
   }
 
-  /** 按鈕裡面的字，出錯時才知道是哪一顆 */
-  private fun words(n: AccessibilityNodeInfo): String = (0 until n.childCount).mapNotNull { n.getChild(it) }
-    .joinToString(" ") { (it.contentDescription ?: it.text)?.toString() ?: words(it) }
-
-  /** 畫面上有文字或說明的東西和它的位置 */
+  /**
+   * 畫面上有文字或說明的東西和它的位置。
+   * 直接讀 Compose 現在的畫面，不經過無障礙服務：模擬器忙的時候，那邊會一直給舊的內容（新的按鈕讀不到、消失的還在）。
+   */
   private fun nodes(): List<Pair<String, Rect>> {
-    // 系統會記住上一次讀到的畫面；不清掉的話，畫面已經變了還是讀到舊的
-    if (Build.VERSION.SDK_INT >= 34) ui.clearCache()
     val out = mutableListOf<Pair<String, Rect>>()
-    fun walk(n: AccessibilityNodeInfo?) {
-      if (n == null) return
-      val name = (n.contentDescription ?: n.text)?.toString()?.takeIf { it.isNotBlank() } 
-        ?: if (n.isClickable) words(n).trim().ifEmpty { "沒有名字的按鈕" } else null // Compose 有時把按鈕的說明放在裡面一層
-      name?.let { s ->
-        val r = Rect().also { n.getBoundsInScreen(it) }
+    fun names(n: SemanticsNode): String? =
+      (n.config.getOrNull(SemanticsProperties.ContentDescription) ?: n.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        ?.joinToString(" ")?.takeIf { it.isNotBlank() }
+    fun walk(n: SemanticsNode, dx: Int, dy: Int) {
+      val button = n.config.contains(SemanticsActions.OnClick)
+      (names(n) ?: if (button) "沒有名字的按鈕" else null)?.let { s ->
+        val b = n.boundsInWindow
+        val r = Rect(b.left.roundToInt() + dx, b.top.roundToInt() + dy, b.right.roundToInt() + dx, b.bottom.roundToInt() + dy)
         if (!r.isEmpty) out += s to r
       }
-      if (n.isClickable) return // 按鈕裡的字和圖示是按鈕的一部分，不另外算
-      for (i in 0 until n.childCount) walk(n.getChild(i))
+      if (button) return // 按鈕裡的字和圖示是按鈕的一部分，不另外算
+      n.children.forEach { walk(it, dx, dy) }
     }
-    walk(ui.rootInActiveWindow)
+    fun find(v: View) {
+      if (v is RootForTest) {
+        val screen = IntArray(2).also { v.getLocationOnScreen(it) }
+        val window = IntArray(2).also { v.getLocationInWindow(it) }
+        walk(v.semanticsOwner.rootSemanticsNode, screen[0] - window[0], screen[1] - window[1])
+      }
+      if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+    }
+    inst.runOnMainSync { find(activity.window.decorView) }
     return out
   }
 
-  private fun shown(desc: String) = nodes().any { it.first.startsWith(desc) }
+  private fun shown(desc: String) = nodes().any { it.first == desc }
 
-  private fun isMine(s: String) = MINE.any { s.startsWith(it) } || s.startsWith("手動對焦 · ") || s.startsWith("綠色＝清楚")
+  private fun isMine(s: String) = s in MINE || s.startsWith("手動對焦 · ") || s.startsWith("綠色＝清楚")
 
   /** 對焦條的每一塊都在螢幕內、不和其他東西重疊 */
   private fun check(where: String, must: List<String>) {
@@ -95,7 +108,7 @@ class ManualFocusDeviceTest {
         if (x.setIntersect(ra, rb)) assertTrue("$where：「$a」$ra 和「$b」$rb 重疊", minOf(x.width(), x.height()) <= slack)
       }
     }
-    val bar = mine.firstOrNull { it.first.startsWith(BAR) } ?: return
+    val bar = mine.firstOrNull { it.first == BAR } ?: return
     assertTrue("$where：對焦滑桿太短 ${bar.second}", bar.second.width() >= 100 * activity.resources.displayMetrics.density)
   }
 
@@ -199,6 +212,20 @@ class ManualFocusDeviceTest {
     assertTrue("停止調整後放大鏡沒有關掉", waitFor(9000) { c.focusLoupe == null })
     inst.runOnMainSync { c.setManualFocus(false) }
     assertTrue("回到自動對焦後對焦條還在", waitFor(5000) { !shown(BAR) })
+  }
+
+  /** 自動對焦點畫面：方框在點的位置，有結果後會自己消失（模擬器的相機可能是定焦，那就不該有方框） */
+  @Test fun tapShowsBoxAndGoesAway() {
+    open()
+    inst.runOnMainSync {
+      c.setManualFocus(false)
+      val v = c.previewView!!
+      val e = MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, v.width * 0.5f, v.height * 0.4f, 0)
+      c.tapToFocus(v, e)
+      e.recycle()
+      c.afBox?.let { assertEquals(0.4f, it.y, 0.01f) }
+    }
+    assertTrue("方框沒有消失：${c.afBox}", waitFor(8000) { c.afBox == null })
   }
 
   private companion object {

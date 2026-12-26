@@ -1,0 +1,14 @@
+--- a/encoder/src/main/java/com/pedro/encoder/input/video/Camera2ApiManager.kt
++++ b/encoder/src/main/java/com/pedro/encoder/input/video/Camera2ApiManager.kt
+@@ -640,7 +640,10 @@
+                 override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                     super.onCaptureCompleted(session, request, result)
+                     if (request.tag == focusTag) {
+-                        session.stopRepeating()
++                        // Meikou: tell the app when the focus trigger is done, results after this one belong to this tap
++                        customCaptureCompletedCallback?.invoke(session, request, result)
++                        // Meikou: the camera can be closed while focusing, that must not crash the app
++                        try { session.stopRepeating() } catch (_: Exception) { return }
+                         val area = request.get(CaptureRequest.CONTROL_AF_REGIONS)
+                         builderInputSurface.setTag("")
+                         builderInputSurface.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_AUTO)

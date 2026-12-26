@@ -1,0 +1,21 @@
+--- a/encoder/src/main/java/com/pedro/encoder/input/gl/SurfaceManager.java
++++ b/encoder/src/main/java/com/pedro/encoder/input/gl/SurfaceManager.java
+@@ -77,7 +77,8 @@
+   /**
+    * Prepares EGL.  We want a GLES 2.0 context and a surface that supports recording.
+    */
+-  public void eglSetup(int width, int height, Surface surface, EGLContext eglSharedContext) {
++  // Meikou: synchronized, two threads releasing the same surface crash the whole process inside the GPU driver
++  public synchronized void eglSetup(int width, int height, Surface surface, EGLContext eglSharedContext) {
+     if (isReady()) {
+       Log.e(TAG, "already ready, ignored");
+       return;
+@@ -186,7 +187,7 @@
+   /**
+    * Discards all resources held by this class, notably the EGL context.
+    */
+-  public void release() {
++  public synchronized void release() {
+     if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+       EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE,
+           EGL14.EGL_NO_CONTEXT);

@@ -59,6 +59,36 @@ object FocusMath {
     if (oldMin <= 0f || newMin <= 0f || oldMin == newMin) focus else (focus * oldMin / newMin).coerceIn(0f, 1f)
 }
 
+/** 點畫面對焦的方框：找焦點中（白）、對到（綠）、沒對到（黃） */
+enum class AfResult { SEARCHING, FOCUSED, MISSED }
+
+/** x、y 是點的位置佔整個預覽的比例 */
+data class AfBox(val x: Float, val y: Float, val result: AfResult = AfResult.SEARCHING)
+
+/**
+ * 看相機回報的對焦狀態，判斷「這一次點的」有沒有對到。
+ * 相機的回報會慢幾格，點下去之後還會收到點之前的結果，所以要等對焦指令執行到了才開始看。
+ */
+class AfWatch {
+  private var waiting = 0
+  private var searching = false
+  /** 指令送出但還沒執行到的次數（連點時會大於 1，只看最後一次） */
+  fun tap() { waiting++; searching = false }
+
+  /** trigger：這一格是對焦指令那一格；state：CaptureResult.CONTROL_AF_STATE。還沒有結果時回傳 null */
+  fun onResult(trigger: Boolean, state: Int?): AfResult? {
+    if (trigger && waiting > 0) waiting--
+    if (waiting > 0) return null
+    if (state == ACTIVE_SCAN) searching = true
+    return when (state) { FOCUSED_LOCKED -> AfResult.FOCUSED; NOT_FOCUSED_LOCKED -> AfResult.MISSED; else -> null }
+  }
+
+  /** 等太久：一直在找就是沒對到；手機根本不回報就不知道，不能亂說，回傳 null */
+  fun onTimeout(): AfResult? = if (searching) AfResult.MISSED else null
+
+  private companion object { const val ACTIVE_SCAN = 3; const val FOCUSED_LOCKED = 4; const val NOT_FOCUSED_LOCKED = 5 }
+}
+
 /**
  * 找出畫面上清楚（對到焦）的邊緣，給手動對焦上色用。
  * 看的是相鄰像素的明暗變化有多「急」：對到焦的邊緣一兩個像素就變完，模糊的邊緣要好多像素才變完。
