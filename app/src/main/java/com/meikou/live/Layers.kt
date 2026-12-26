@@ -81,6 +81,14 @@ object Fit {
     return w * frameAspect / imgAspect
   }
 
+  /** 等比例放到最大、完整顯示、置中 */
+  fun contain(srcW: Int, srcH: Int, outW: Int, outH: Int): Placement {
+    val full = heightOf(1f, srcW, srcH, outW, outH)
+    val w = if (full > 1f) 1f / full else 1f
+    val h = heightOf(w, srcW, srcH, outW, outH)
+    return Placement((1f - w) / 2f, (1f - h) / 2f, w)
+  }
+
   /** 以 1080p 為基準的畫面寬度（直式 1080、橫式 1920），讓為 1080p 做的圖在 720p／4K 一樣大小 */
   fun basisWidth(portrait: Boolean) = if (portrait) 1080f else 1920f
 
