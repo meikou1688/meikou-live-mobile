@@ -203,9 +203,14 @@ class MicManager(context: Context, private val post: (() -> Unit) -> Unit) {
     onChanged(note)
   }
 
+  private var btOpen = false
+
   /** 藍牙麥克風要先打開通話音訊通道才收得到聲音 */
   @Suppress("DEPRECATION")
   private fun setBluetooth(d: MicDevice?) {
+    // 沒開過就不用關：耳機斷線時不去動系統的聲音路線
+    if (d == null && !btOpen) return
+    btOpen = d != null
     runCatching {
       if (Build.VERSION.SDK_INT >= 31) {
         if (d == null) am.clearCommunicationDevice()

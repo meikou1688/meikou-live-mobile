@@ -75,4 +75,27 @@ class EarMonitorDeviceTest {
       assertTrue("重新打開後沒有聲音", ears.playedFrames in (AUDIO_RATE / 2).toLong()..AUDIO_RATE * 4L)
     }
   }
+
+  /** 耳機斷線、接回、開關監聽時，送到直播的聲音每一個位元組都不能變，也不能慢 */
+  @Test fun streamIsUntouchedWhenEarphonesDrop() {
+    val ears = EarMonitor(app, post) { if (it == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) 0 else null }
+    val mixer = AudioMixer().apply { monitor = ears; monitorSelf = true }
+    val t0 = SystemClock.elapsedRealtime()
+    var worst = 0L
+    try {
+      ears.start()
+      for (i in 0 until 280) {                    // 約 6 秒
+        when (i) { 90 -> ears.stop(); 140 -> ears.start(); 190 -> ears.enabled = false; 230 -> ears.enabled = true }
+        val wait = t0 + i * 1024L * 1000 / AUDIO_RATE - SystemClock.elapsedRealtime()
+        if (wait > 0) Thread.sleep(wait)
+        val mic = ByteArray(chunk) { k -> ((i * 31 + k * 7) and 0x7F).toByte() }
+        val s = SystemClock.elapsedRealtime()
+        val out = mixer.process(mic.copyOf())
+        worst = maxOf(worst, SystemClock.elapsedRealtime() - s)
+        assertTrue("第 $i 段送出的聲音被改到", mic.contentEquals(out))
+      }
+      assertTrue("監聽沒有真的在放，這個測試就沒有意義", ears.playedFrames > 0)
+      assertTrue("送出的聲音被拖慢：$worst ms", worst < 200)
+    } finally { ears.stop() }
+  }
 }

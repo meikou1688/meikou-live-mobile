@@ -286,7 +286,7 @@ class StreamController(private val app: Context) {
     prepared = ok
     if (!ok) message = "相機或麥克風初始化失敗"
     (stream.audioSource as? MicSource)?.setAudioEffect(mixer)
-    applyMic()
+    applyMic(force = true)
     (stream.videoSource as? Camera2Source)?.setCameraCallback(cameraCallbacks)
     mixer.fx.voice = controls.voice
     mixer.fx.gain = controls.micGain
@@ -888,10 +888,16 @@ class StreamController(private val app: Context) {
   }
 
   /** 套用收音來源（直播中也可以換，會立刻切過去） */
-  fun applyMic() {
+  fun applyMic(force: Boolean = false) {
     val src = stream.audioSource as? MicSource ?: return
-    runCatching { src.setPreferredDevice(mics.activeDevice()) }
+    val d = mics.activeDevice()
+    // 耳機接上、斷線時收音的麥克風沒有變，就完全不要碰正在收音的裝置
+    if (!force && micApplied && d?.id == micAppliedId) return
+    micApplied = true; micAppliedId = d?.id
+    runCatching { src.setPreferredDevice(d) }
   }
+  private var micApplied = false
+  private var micAppliedId: Int? = null
 
   /** 軟體更新（GitHub Releases） */
   val updater = Updater(app) { main.post(it) }
@@ -2202,7 +2208,7 @@ class StreamController(private val app: Context) {
 
   private fun checkMic() {
     val src = stream.audioSource as? MicSource ?: return
-    mics.checkRouted(src.routedDevice, reapply = { applyMic() })?.let { message = it }
+    mics.checkRouted(src.routedDevice, reapply = { applyMic(force = true) })?.let { message = it }
   }
 
   private fun tick() {

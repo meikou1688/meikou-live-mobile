@@ -61,6 +61,7 @@ class EarMonitor(
   @Volatile private var out: AudioDeviceInfo? = null
   @Volatile private var track: AudioTrack? = null
   @Volatile private var running = false
+  private var worker: Thread? = null
   /** 真的從耳機放出去的影格數（測試用） */
   @Volatile var playedFrames = 0L; private set
   private val queue = ArrayBlockingQueue<ByteArray>(3)
@@ -83,7 +84,7 @@ class EarMonitor(
     refresh()
     runCatching { am.registerAudioDeviceCallback(devices, main) }
     runCatching { app.registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)) }
-    thread(name = "EarMonitor", isDaemon = true) { playLoop() }
+    worker = thread(name = "EarMonitor", isDaemon = true) { playLoop() }
   }
 
   fun stop() {
@@ -91,6 +92,8 @@ class EarMonitor(
     running = false
     out = null
     hush()
+    worker?.let { it.interrupt(); runCatching { it.join(500) } }   // 確定停了才能再開，不會有兩個同時在放
+    worker = null
     runCatching { am.unregisterAudioDeviceCallback(devices) }
     runCatching { app.unregisterReceiver(noisy) }
   }
