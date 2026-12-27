@@ -45,7 +45,6 @@ import com.pedro.encoder.input.gl.render.filters.GreyScaleFilterRender
 import com.pedro.encoder.input.gl.render.filters.SaturationFilterRender
 import com.pedro.encoder.input.gl.render.filters.TemperatureFilterRender
 import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
-import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.video.Camera2Source
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.base.recording.RecordController
@@ -195,6 +194,7 @@ class StreamController(private val app: Context) {
     null,
     srtRoutes.map { RouteChecker(it) as ConnectChecker }.toTypedArray(),
     null,
+    Camera2Source(app), MicSource(),
   ).apply {
     // 不讓函式庫跟著感測器轉（見 OrientationMath）：方向由 syncGlOrientation 依螢幕旋轉處理
     getGlInterface().autoHandleOrientation = false
@@ -234,6 +234,8 @@ class StreamController(private val app: Context) {
   private var recStartAt = 0L
   private var recFile: File? = null
   private val mixer = AudioMixer()
+  /** 耳機監聽（只有接耳機才會出聲） */
+  val ears = EarMonitor(app, post = { main.post(it) })
   /** 編碼器現在照哪個格式準備好 */
   private var plan = EncodePlan()
   private val audioBitrate get() = plan.audioBitrate
@@ -283,7 +285,7 @@ class StreamController(private val app: Context) {
     }
     prepared = ok
     if (!ok) message = "相機或麥克風初始化失敗"
-    (stream.audioSource as? MicrophoneSource)?.setAudioEffect(mixer)
+    (stream.audioSource as? MicSource)?.setAudioEffect(mixer)
     applyMic()
     (stream.videoSource as? Camera2Source)?.setCameraCallback(cameraCallbacks)
     mixer.fx.voice = controls.voice
@@ -357,6 +359,8 @@ class StreamController(private val app: Context) {
     runCatching { app.unregisterReceiver(batteryRx) }
     runCatching { (app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(netCallback) }
     mics.stop()
+    mixer.monitor = null
+    ears.stop()
     stopAllMedia()
     stopStream()
     if (stream.isRecording) stream.stopRecord()
@@ -885,7 +889,7 @@ class StreamController(private val app: Context) {
 
   /** 套用收音來源（直播中也可以換，會立刻切過去） */
   fun applyMic() {
-    val src = stream.audioSource as? MicrophoneSource ?: return
+    val src = stream.audioSource as? MicSource ?: return
     runCatching { src.setPreferredDevice(mics.activeDevice()) }
   }
 
@@ -940,6 +944,14 @@ class StreamController(private val app: Context) {
     }, 4000)
     mics.onChanged = { note -> applyMic(); note?.let { message = it } }
     mics.start()
+    applyMonitor()
+    mixer.monitor = ears
+    ears.start()
+  }
+
+  private fun applyMonitor() {
+    ears.enabled = controls.monitor
+    mixer.monitorSelf = controls.monitorSelf
   }
 
   // ---------- 相機、音訊、直播的開關 ----------
@@ -963,6 +975,7 @@ class StreamController(private val app: Context) {
     if (o.fill != n.fill) runCatching {
       stream.getGlInterface().setAspectRatioMode(if (n.fill) AspectRatioMode.Fill else AspectRatioMode.Adjust)
     }
+    applyMonitor()
     mixer.fx.voice = n.voice
     mixer.fx.gain = n.micGain
     if (o.noiseSuppress != n.noiseSuppress) {
@@ -970,9 +983,9 @@ class StreamController(private val app: Context) {
       else runCatching { stream.prepareAudio(AUDIO_RATE, true, audioBitrate, false, n.noiseSuppress) }
     }
     if (o.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
-        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false, quietLive = true, declineCalls = false, backup = BackupMedia()) !=
+        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false, quietLive = true, declineCalls = false, backup = BackupMedia(), monitor = true, monitorSelf = false) !=
       n.copy(cameraOff = false, fill = false, mirrorFront = false, chroma = false, chromaBg = "", chromaSensitive = 0f,
-        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false, quietLive = true, declineCalls = false, backup = BackupMedia())) applyCameraSettings()
+        noiseSuppress = false, micGain = 0f, voice = Voice.NONE, autoSave = false, remote = false, showStats = true, autoUpdate = true, autoUpdateDownload = false, quietLive = true, declineCalls = false, backup = BackupMedia(), monitor = true, monitorSelf = false)) applyCameraSettings()
   }
 
   // ---------- 手動對焦 ----------
@@ -2185,6 +2198,13 @@ class StreamController(private val app: Context) {
   // ---------- 計時 ----------
 
   private var ticking = false
+  private var ticks = 0
+
+  private fun checkMic() {
+    val src = stream.audioSource as? MicSource ?: return
+    mics.checkRouted(src.routedDevice, reapply = { applyMic() })?.let { message = it }
+  }
+
   private fun tick() {
     if (ticking) return
     ticking = true
@@ -2193,7 +2213,8 @@ class StreamController(private val app: Context) {
         val now = SystemClock.elapsedRealtime()
         if (liveStartAt > 0) liveSeconds = (now - liveStartAt) / 1000
         if (recStartAt > 0) recSeconds = (now - recStartAt) / 1000
-        if (link != LinkState.IDLE || isRecording) main.postDelayed(this, 500) else ticking = false
+        if (ticks++ % 4 == 0) checkMic()
+        if (link != LinkState.IDLE || isRecording) main.postDelayed(this, 500) else { ticking = false; mics.checkRouted(null) {} }
       }
     })
   }

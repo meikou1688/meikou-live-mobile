@@ -8,6 +8,8 @@
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <!-- Android 11 以下手動選藍牙麥克風時，要有這個才能打開藍牙通話通道 -->
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
   <!-- 直播／錄影時切到背景也不中斷 -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
