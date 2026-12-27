@@ -2036,6 +2036,7 @@ class StreamController(private val app: Context) {
       p.setOnPreparedListener {
         if (players[l.id] !== p) return@setOnPreparedListener
         (filters[l.id] as? SurfaceFilterRender)?.surfaceTexture?.let { st -> runCatching { p.setSurface(videoSurface(l.id, st)) } }
+        p.setVolume(0f, 0f)          // 開播前再確認一次：手機喇叭絕對不能出聲
         p.start()
         playerStart[l.id] = SystemClock.elapsedRealtime()
         val duration = p.duration.toLong()

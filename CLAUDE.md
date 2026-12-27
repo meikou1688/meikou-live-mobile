@@ -6,5 +6,6 @@
 - 每一版在 `docs/release-notes.md` 最上面加 `## v<版本>` 一段（給使用者看的白話更新內容）：GitHub Releases 的「這一版更新」和 APP 的「設定 → 軟體更新」都會顯示它。
 - 簽章金鑰（keystore/、*.jks、release.properties）、串流金鑰、API 金鑰、權杖絕對不能提交；`.gitignore` 已排除。
 - 和 meikou1688/Meikou-Live-Studio-Mobile 是不同的專案（那邊是 tw.meikou.live），不要混在一起。
+- **手機喇叭絕對不能放出節目的聲音**：錄影、導播機、直播中，任何情況都一樣（使用者的硬性規定）。聲音只能送進直播／錄影，或經 `EarMonitor` 從耳機監聽。`MediaPlayer` 音量一律 0，不要在別處新增會出聲的元件。耳機斷線時手機不出聲，送出的聲音不能中斷或改變。
 - 介面文字、文件一律台灣繁體中文。
 - 小工具、姓名標改動後，`RenderCheckTest` 會在電腦上把它們畫出來檢查（圖在 app/build/renders/）。
