@@ -87,6 +87,19 @@ class LensMicTest {
     assertEquals(phone, MicRules.resolve(mini.key, listOf(phone, buds, wiredEar)))
   }
 
+  @Test fun oldChoiceOfBluetoothEarphoneDoesNotComeBack() {
+    // 重新連上（或重開 APP）：回到自動
+    assertEquals(MicRules.AUTO, MicRules.prefAfterConnect(buds.key, listOf(phone), listOf(phone, buds)))
+    assertEquals(MicRules.AUTO, MicRules.prefAfterConnect(buds.key, emptyList(), listOf(phone, buds)))
+    // 剛連上時系統還沒報出它能放聲音，之後才認出是耳機
+    assertEquals(MicRules.AUTO, MicRules.prefAfterConnect(buds.key, listOf(phone, buds.copy(headset = false)), listOf(phone, buds)))
+    // 連著的時候手動選的、藍牙 mini mic、USB 接收器都不動
+    assertEquals(buds.key, MicRules.prefAfterConnect(buds.key, listOf(phone, buds), listOf(phone, buds, mini)))
+    val btMini = MicDevice("BLUETOOTH:Mic Mini", "Mic Mini", MicKind.BLUETOOTH, 6)
+    assertEquals(btMini.key, MicRules.prefAfterConnect(btMini.key, listOf(phone), listOf(phone, btMini)))
+    assertEquals(mini.key, MicRules.prefAfterConnect(mini.key, listOf(phone), listOf(phone, mini)))
+  }
+
   @Test fun askOnlyWhenItMatters() {
     val none = emptySet<String>()
     assertEquals(null, MicRules.toAsk(MicRules.AUTO, listOf(phone, wiredEar), none, none))

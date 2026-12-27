@@ -50,6 +50,16 @@ object MicRules {
       .minByOrNull { it.kind.rank }?.takeIf { now == null || it.kind.rank < now.kind.rank }
   }
 
+  /**
+   * 以前手動選過藍牙耳機收音，之後再連上時不能又自動變成收音的麥克風：回到「自動」。
+   * before：上一次看到的裝置；這次才出現（或才認出是耳機）的才算剛連上，連著的時候手動選的不動。
+   */
+  fun prefAfterConnect(pref: String, before: List<MicDevice>, now: List<MicDevice>): String {
+    val d = now.firstOrNull { it.key == pref } ?: return pref
+    val fresh = before.none { it.key == pref && it.headset }
+    return if (d.kind == MicKind.BLUETOOTH && d.headset && fresh) AUTO else pref
+  }
+
   /** 專業無線麥克風的接收器：有些有監聽孔，系統會當成耳機，用名稱認出來，插上就直接收音 */
   private val MIC_NAMES = listOf("dji", "insta360", "rode", "røde", "hollyland", "lark", "wireless go", "wireless mic", "saramonic", "boya", "godox", "comica", "synco", "sennheiser profile", "receiver")
   fun isMicReceiver(name: String): Boolean = name.lowercase().let { n -> MIC_NAMES.any { it in n } }
@@ -185,7 +195,9 @@ class MicManager(context: Context, private val post: (() -> Unit) -> Unit) {
   private fun refresh(notify: Boolean) {
     val before = current
     val had = devices.map { it.key }.toSet()
+    val old = devices
     devices = list()
+    MicRules.prefAfterConnect(pref, old, devices).let { if (it != pref) { pref = it; prefs.edit().putString("mic_pref", it).apply() } }
     val now = MicRules.resolve(pref, devices, allowed)
     current = now
     watch.reset()
