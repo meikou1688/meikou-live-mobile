@@ -8,7 +8,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.audio.CustomAudioEffect
-import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.library.base.recording.RecordController
 import com.pedro.library.generic.GenericStream
@@ -61,7 +60,7 @@ class AudioChainDeviceTest {
 
   private fun check(bitrate: Int) {
     val file = File(app.cacheDir, "chain-$bitrate.mp4").apply { delete() }
-    val mic = MicrophoneSource()
+    val mic = MicSource()
     val stream = GenericStream(app, nobody, NoVideoSource(), mic)
     try {
       assertTrue(stream.prepareVideo(640, 360, 500_000))
@@ -69,6 +68,8 @@ class AudioChainDeviceTest {
       mic.setAudioEffect(Tone())
       stream.startRecord(file.absolutePath, RecordController.RecordTracks.AUDIO) {}
       Thread.sleep(4000)
+      // 直播中看得到系統實際用哪支麥克風收音
+      assertEquals(android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC, mic.routedDevice?.type)
       stream.stopRecord()
     } finally {
       stream.release()

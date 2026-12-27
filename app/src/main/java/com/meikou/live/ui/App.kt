@@ -46,6 +46,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import android.content.pm.ActivityInfo
 import com.meikou.live.LinkState
 import com.meikou.live.OrientationMode
+import com.meikou.live.MicDevice
 import com.meikou.live.StreamController
 import com.meikou.live.TallyState
 import com.meikou.live.Target
@@ -185,6 +186,9 @@ fun MeikouApp(
 
     MessageToast(c)
 
+    // 分不出是耳機還是麥克風的 USB-C 裝置：先維持原本的麥克風，問過才換
+    c.mics.ask?.let { d -> HeadsetAsk(c, d) }
+
     if (confirmEnd) {
       val isCam = c.target == Target.CAMERA
       AlertDialog(
@@ -201,6 +205,18 @@ fun MeikouApp(
       )
     }
   }
+}
+
+@Composable
+fun HeadsetAsk(c: StreamController, d: MicDevice) {
+  AlertDialog(
+    onDismissRequest = { c.mics.answer(d, use = false) },
+    containerColor = C.Surface,
+    title = { Text("要用「${d.name}」收音嗎？", color = C.Text) },
+    text = { Text("現在仍用「${c.mics.current?.name ?: "手機麥克風"}」收音。分不出「${d.name}」是耳機還是麥克風接收器：是耳機就選「只拿來聽」。只會問這一次，之後可以長按麥克風按鈕更改。", color = C.Muted) },
+    confirmButton = { TextButton(onClick = { c.mics.answer(d, use = false) }) { Text("只拿來聽", color = C.Text, fontWeight = FontWeight.Bold) } },
+    dismissButton = { TextButton(onClick = { c.mics.answer(d, use = true) }) { Text("用它收音", color = C.Text) } },
+  )
 }
 
 @SuppressLint("ClickableViewAccessibility")

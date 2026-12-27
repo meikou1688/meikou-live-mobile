@@ -450,12 +450,23 @@ fun MicSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit) {
     MicOption("自動（有外接麥克風就用外接）", "目前：" + (m.current?.name ?: "手機麥克風"), m.pref == MicRules.AUTO) { m.choose(MicRules.AUTO) }
     m.devices.forEach { d ->
       val tag = when (d.kind) {
-        MicKind.USB -> "USB-C 接收器／麥克風"
-        MicKind.WIRED -> "3.5mm／有線"
-        MicKind.BLUETOOTH -> "藍牙（通話音質，較差）"
+        MicKind.USB -> if (d.headset) "USB-C，也能放出聲音（可能是耳機）" else "USB-C 接收器／麥克風"
+        MicKind.WIRED -> if (d.headset) "有線耳機的麥克風" else "3.5mm／有線"
+        MicKind.BLUETOOTH -> if (d.headset) "藍牙耳機的麥克風（通話音質，不會自動選）" else "藍牙麥克風（通話音質，不會自動選）"
         MicKind.BUILTIN -> "手機內建"
       }
       MicOption(d.name, tag, m.pref == d.key) { m.choose(d.key) }
+    }
+    m.actual?.let { a ->
+      val ok = a == m.current?.name
+      Text(if (ok) "系統實際收音：$a" else "系統實際收音：$a，和選的不同", color = if (ok) C.Green else C.Red, fontSize = 13.sp)
+    }
+    SectionLabel("耳機監聽")
+    ToggleLine("聽影片、音樂", c.ears.earName?.let { "已接上「$it」，直播、錄影時聽得到。如果它是藍牙喇叭請關掉，免得被麥克風收進去" } ?: "接上有線或藍牙耳機才會有聲音，喇叭不會出聲", c.controls.monitor) {
+      c.updateControls(c.controls.copy(monitor = it))
+    }
+    if (c.controls.monitor) ToggleLine("也聽自己的聲音", "藍牙耳機會慢一點點，聽起來像回音，建議用有線耳機", c.controls.monitorSelf) {
+      c.updateControls(c.controls.copy(monitorSelf = it))
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       Text("送出的總音量", color = C.Muted, fontSize = 13.sp)

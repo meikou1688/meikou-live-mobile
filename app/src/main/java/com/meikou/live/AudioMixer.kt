@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 
 /**
  * 把音樂、影片的聲音混進麥克風的聲音裡（直播、錄影時才會有聲音送出去）。
- * 手機本身不放出聲音，免得被麥克風收到變回音。
+ * 手機喇叭不放出聲音，免得被麥克風收到變回音；接耳機時可以監聽（EarMonitor）。
  * 兩路各自靜音、各自有音量標：麥克風靜音只把麥克風歸零，影片音樂靜音只是不混進去。
  */
 class AudioMixer : CustomAudioEffect() {
@@ -23,6 +23,12 @@ class AudioMixer : CustomAudioEffect() {
   @Volatile var micHold = false
   private val tracks = CopyOnWriteArrayList<PcmTrack>()
   private var scratch = ShortArray(0)
+
+  /** 耳機監聽；null＝沒有 */
+  @Volatile var monitor: EarMonitor? = null
+  /** 監聽時也聽自己的麥克風 */
+  @Volatile var monitorSelf = false
+  private var ear = ByteArray(0)
 
   fun add(t: PcmTrack) { tracks.add(t) }
   fun remove(t: PcmTrack) { tracks.remove(t); t.release() }
@@ -43,6 +49,10 @@ class AudioMixer : CustomAudioEffect() {
     val (ml, mr) = Pcm.peaks(pcmBuffer, stereo = true)
     micLevels.set(ml, mr, now)
     var vl = 0f; var vr = 0f
+    // 監聽聽到的就是觀眾會聽到的影片、音樂；不聽自己時另外混一份沒有麥克風的
+    val mon = monitor?.takeIf { it.active }
+    val mediaOnly = mon != null && !monitorSelf && !mediaMuted && tracks.isNotEmpty()
+    if (mediaOnly) { if (ear.size != pcmBuffer.size) ear = ByteArray(pcmBuffer.size) else ear.fill(0) }
     if (tracks.isNotEmpty()) {
       val samples = pcmBuffer.size / 2
       if (scratch.size < samples) scratch = ShortArray(samples)
@@ -54,11 +64,13 @@ class AudioMixer : CustomAudioEffect() {
         val (l, r) = Pcm.peaks(scratch, n)
         vl = maxOf(vl, l * t.volume); vr = maxOf(vr, r * t.volume)
         Pcm.mixInto(pcmBuffer, scratch, n, t.volume)
+        if (mediaOnly) Pcm.mixInto(ear, scratch, n, t.volume)
       }
     }
     mediaLevels.set(vl.coerceAtMost(1f), vr.coerceAtMost(1f), now)
     val (l, r) = Pcm.peaks(pcmBuffer, stereo = true)
     levels.set(l, r, now)
+    if (mediaOnly) mon?.offer(ear) else if (monitorSelf) mon?.offer(pcmBuffer)
     return pcmBuffer
   }
 }

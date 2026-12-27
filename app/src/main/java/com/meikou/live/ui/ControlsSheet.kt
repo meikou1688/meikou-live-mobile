@@ -157,7 +157,7 @@ fun ControlsSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit, 
     SectionLabel("音訊")
     Card {
       Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onMic), verticalAlignment = Alignment.CenterVertically) {
-        Text("聲音開關、收音來源", color = C.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text("聲音開關、收音來源、耳機監聽", color = C.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Text((c.mics.current?.name ?: "手機麥克風") + "  ›", color = C.Muted, fontSize = 14.sp)
       }
       Divider()
@@ -212,7 +212,7 @@ private fun QuickToggle(icon: Int, label: String, on: Boolean, enabled: Boolean 
 }
 
 @Composable
-private fun ToggleLine(title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun ToggleLine(title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit) {
   Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).padding(end = 10.dp)) {
       Text(title, color = C.Text, fontSize = 15.sp)

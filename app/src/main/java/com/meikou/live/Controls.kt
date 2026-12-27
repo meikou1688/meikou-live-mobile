@@ -67,6 +67,10 @@ data class Controls(
   val declineCalls: Boolean = false,
   /** 直播中相機中斷太久時自動播的影片或音樂 */
   val backup: BackupMedia = BackupMedia(),
+  /** 接耳機時監聽影片、音樂 */
+  val monitor: Boolean = true,
+  /** 監聽時也聽自己的麥克風 */
+  val monitorSelf: Boolean = false,
 ) {
   fun toJson(): String = JSONObject().apply {
     put("torch", torch); put("fill", fill); put("mirror", mirrorFront); put("stab", stabilization)
@@ -78,6 +82,7 @@ data class Controls(
     put("upd", autoUpdate); put("updDl", autoUpdateDownload)
     put("quiet", quietLive); put("decline", declineCalls)
     put("backup", backup.toJson())
+    put("mon", monitor); put("monSelf", monitorSelf)
   }.toString()
 
   companion object {
@@ -99,6 +104,7 @@ data class Controls(
         autoUpdate = o.optBoolean("upd", true), autoUpdateDownload = o.optBoolean("updDl", false),
         quietLive = o.optBoolean("quiet", true), declineCalls = o.optBoolean("decline", false),
         backup = BackupMedia.fromJson(o.optJSONObject("backup")),
+        monitor = o.optBoolean("mon", true), monitorSelf = o.optBoolean("monSelf"),
       )
     }.getOrDefault(Controls())
   }

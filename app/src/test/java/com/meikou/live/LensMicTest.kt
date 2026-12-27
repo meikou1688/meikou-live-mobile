@@ -1,5 +1,6 @@
 package com.meikou.live
 
+import android.media.AudioDeviceInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -67,6 +68,77 @@ class LensMicTest {
     assertEquals(rode, MicRules.resolve(rode.key, listOf(builtin, rode)))
     assertEquals(builtin, MicRules.resolve(rode.key, listOf(builtin)))           // 拔掉了 → 自動
     assertEquals(rode, MicRules.resolve(MicRules.AUTO, listOf(builtin, rode)))
+  }
+
+  private val phone = MicDevice("BUILTIN:手機麥克風", "手機麥克風", MicKind.BUILTIN, 1)
+  private val buds = MicDevice("BLUETOOTH:Buds", "Buds", MicKind.BLUETOOTH, 2, headset = true)
+  private val wiredEar = MicDevice("WIRED:有線 麥克風", "有線 麥克風", MicKind.WIRED, 3, headset = true)
+  private val usbEar = MicDevice("USB:Type-C Earphone", "Type-C Earphone", MicKind.USB, 4, headset = true)
+  private val mini = MicDevice("USB:DJI MIC MINI", "DJI MIC MINI", MicKind.USB, 5)
+
+  @Test fun earphonesNeverTakeOverTheMic() {
+    assertEquals(phone, MicRules.pickAuto(listOf(phone, buds, wiredEar, usbEar)))
+    assertEquals(mini, MicRules.pickAuto(listOf(phone, buds, wiredEar, mini)))
+    // 藍牙耳機就算說過要用也不會自動選
+    assertEquals(phone, MicRules.pickAuto(listOf(phone, buds), setOf(buds.key)))
+    // 使用者說過要用這副有線耳機收音
+    assertEquals(wiredEar, MicRules.pickAuto(listOf(phone, wiredEar), setOf(wiredEar.key)))
+    // 指定的 mini mic 拔掉，也不會跑去用耳機
+    assertEquals(phone, MicRules.resolve(mini.key, listOf(phone, buds, wiredEar)))
+  }
+
+  @Test fun oldChoiceOfBluetoothEarphoneDoesNotComeBack() {
+    // 重新連上（或重開 APP）：回到自動
+    assertEquals(MicRules.AUTO, MicRules.prefAfterConnect(buds.key, listOf(phone), listOf(phone, buds)))
+    assertEquals(MicRules.AUTO, MicRules.prefAfterConnect(buds.key, emptyList(), listOf(phone, buds)))
+    // 剛連上時系統還沒報出它能放聲音，之後才認出是耳機
+    assertEquals(MicRules.AUTO, MicRules.prefAfterConnect(buds.key, listOf(phone, buds.copy(headset = false)), listOf(phone, buds)))
+    // 連著的時候手動選的、藍牙 mini mic、USB 接收器都不動
+    assertEquals(buds.key, MicRules.prefAfterConnect(buds.key, listOf(phone, buds), listOf(phone, buds, mini)))
+    val btMini = MicDevice("BLUETOOTH:Mic Mini", "Mic Mini", MicKind.BLUETOOTH, 6)
+    assertEquals(btMini.key, MicRules.prefAfterConnect(btMini.key, listOf(phone), listOf(phone, btMini)))
+    assertEquals(mini.key, MicRules.prefAfterConnect(mini.key, listOf(phone), listOf(phone, mini)))
+  }
+
+  @Test fun askOnlyWhenItMatters() {
+    val none = emptySet<String>()
+    assertEquals(null, MicRules.toAsk(MicRules.AUTO, listOf(phone, wiredEar), none, none))
+    assertEquals(usbEar, MicRules.toAsk(MicRules.AUTO, listOf(phone, usbEar), none, none))
+    assertEquals(null, MicRules.toAsk(MicRules.AUTO, listOf(phone, buds), none, none))
+    assertEquals(null, MicRules.toAsk(MicRules.AUTO, listOf(phone, usbEar, mini), none, none))
+    assertEquals(null, MicRules.toAsk(MicRules.AUTO, listOf(phone, usbEar), none, setOf(usbEar.key)))
+    assertEquals(null, MicRules.toAsk(phone.key, listOf(phone, usbEar), none, none))
+  }
+
+  @Test fun headsetIsRecognized() {
+    val usb = AudioDeviceInfo.TYPE_USB_DEVICE; val sco = AudioDeviceInfo.TYPE_BLUETOOTH_SCO; val a2dp = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+    assertTrue(MicRules.isHeadset(AudioDeviceInfo.TYPE_WIRED_HEADSET, "", emptyList()))
+    assertTrue(MicRules.isHeadset(usb, "耳機", listOf(usb to "耳機")))
+    // 有監聽孔的 mini mic 接收器不能當成耳機
+    for (n in listOf("DJI MIC MINI", "Insta360 Mic Air", "Wireless GO II RX"))
+      for (type in listOf(usb, AudioDeviceInfo.TYPE_USB_HEADSET)) assertEquals(n, false, MicRules.isHeadset(type, n, listOf(type to n)))
+    assertTrue(MicRules.isHeadset(AudioDeviceInfo.TYPE_USB_HEADSET, "Type-C Earphone", emptyList()))
+    assertTrue(MicRules.isHeadset(sco, "Buds", listOf(a2dp to "Buds")))
+    assertEquals(false, MicRules.isHeadset(sco, "Mic Mini", listOf(a2dp to "Buds")))
+  }
+
+  @Test fun wrongMicIsRetriedThenReportedOnce() {
+    val w = MicWatch()
+    val acts = (1..8).map { w.check(mini, MicKind.BLUETOOTH, "Buds") }
+    assertEquals(2, acts.indexOf(MicWatch.Act.REAPPLY)); assertEquals(4, acts.indexOf(MicWatch.Act.WARN))
+    assertEquals(2, acts.count { it != MicWatch.Act.NONE })
+    assertEquals(MicWatch.Act.NONE, w.check(mini, MicKind.USB, mini.name))
+    assertEquals(MicWatch.Act.NONE, w.check(phone, MicKind.BUILTIN, "隨便"))
+  }
+
+  @Test fun monitorOnlyPlaysOnEarphones() {
+    assertEquals(null, EarRules.rank(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+    assertEquals(null, EarRules.rank(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE))
+    assertEquals(null, EarRules.rank(AudioDeviceInfo.TYPE_HDMI))
+    assertTrue(EarRules.rank(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)!! < EarRules.rank(AudioDeviceInfo.TYPE_USB_DEVICE)!!)
+    // 藍牙耳機＋DJI 接收器：監聽到藍牙耳機，不是接收器的監聽孔
+    val r = { t: Int, n: String -> EarRules.order(EarRules.rank(t)!!, n) }
+    assertTrue(r(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Buds") < r(AudioDeviceInfo.TYPE_USB_HEADSET, "DJI MIC MINI"))
   }
 
   @Test fun peaksAndMeter() {
