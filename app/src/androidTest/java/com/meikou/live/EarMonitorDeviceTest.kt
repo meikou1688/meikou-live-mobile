@@ -17,7 +17,8 @@ import java.io.File
 class EarMonitorDeviceTest {
   private val inst = InstrumentationRegistry.getInstrumentation()
   private val app = inst.targetContext
-  private val post: (() -> Unit) -> Unit = { inst.runOnMainSync(it) }
+  private val main = android.os.Handler(android.os.Looper.getMainLooper())
+  private val post: (() -> Unit) -> Unit = { main.post(it) }
   private val chunk = 4096
 
   /** 照直播的速度送 ms 毫秒，回傳處理一段最久花了多少毫秒 */
