@@ -154,6 +154,7 @@ class StreamController(private val app: Context) {
   private var remoteCtl: LossRateController? = null
   private var srtPacer: SrtPacer? = null
   private var remoteHost: String? = null
+  private var remoteLatency = RemoteLatency()
   @Volatile private var remotePath: String? = null
   private var lastPathCheck = 0L
   var micMuted by mutableStateOf(false); private set
@@ -485,9 +486,10 @@ class StreamController(private val app: Context) {
     // 畫質依導播機回報的掉包自動調整（從 2.5 Mbps 起跳），見 LossRateController
     srtHostPort(srtUrl)?.let { (h, _) ->
       if (StudioLink.hostKind(h) != HostKind.LAN) {
-        srtUrl = srtWithLatency(srtUrl, SRT_REMOTE_LATENCY_MS)
+        srtUrl = srtWithLatency(srtUrl, store.loadRemoteLatency(h))
         remoteCtl = LossRateController(quality.maxVideoBitrate, LossRateController.remoteStart(quality.maxVideoBitrate))
         remoteHost = h
+        remoteLatency = RemoteLatency()
       }
     }
     // 導播機是 Tailscale 位址、內建 Tailscale 已連上：SRT 改走手機本機的轉送埠
@@ -769,6 +771,7 @@ class StreamController(private val app: Context) {
     )
     // 每 5 秒問一次內建 Tailscale：直連還是經中繼
     val host = remoteHost
+    if (host != null) remoteLatency.onSecond(rttMs, ctl.lossPercent)?.let { store.saveRemoteLatency(host, it) }
     val now = SystemClock.elapsedRealtime()
     if (host != null && StudioLink.hostKind(host) == HostKind.TAILSCALE && now - lastPathCheck > 5000) {
       lastPathCheck = now

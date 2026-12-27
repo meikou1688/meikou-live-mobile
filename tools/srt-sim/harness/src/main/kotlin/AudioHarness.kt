@@ -22,15 +22,27 @@ fun audioMain(a: Array<String>) {
   val sps = ByteBuffer.wrap(startCode + v.sps); val pps = ByteBuffer.wrap(startCode + v.pps)
   val sendV: (ByteBuffer, MediaCodec.BufferInfo) -> Unit; val sendA: (ByteBuffer, MediaCodec.BufferInfo) -> Unit
   if (url.startsWith("srt")) SrtClient(check).let { c ->
-    c.setAudioInfo(rate, true); c.setVideoInfo(sps, pps, null); c.connect(url); sendV = c::sendVideo; sendA = c::sendAudio
+    // PACE=1：和 APP 遠端模式一樣先經 SrtPacer 排開再送
+    var to = url
+    if (System.getenv("PACE") == "1") {
+      val u = java.net.URI(url)
+      val p = com.meikou.live.SrtPacer(java.net.InetSocketAddress(u.host, u.port)).start()
+      p.setVideoBitrate(4_000_000)
+      to = "srt://${p.localHost}:${p.localPort}?${u.query}"
+    }
+    c.setAudioInfo(rate, true); c.setVideoInfo(sps, pps, null); c.connect(to); sendV = c::sendVideo; sendA = c::sendAudio
   } else RtmpClient(check).let { c ->
     c.setAudioInfo(rate, true); c.setVideoInfo(sps, pps, null); c.connect(url); sendV = c::sendVideo; sendA = c::sendAudio
   }
   while (!ok) Thread.sleep(5)
   val start = System.nanoTime()
+  // 量延遲用（delay.sh）：影像時間 0 對應的時鐘
+  System.err.println("START ${System.currentTimeMillis()}")
+  // SKIP=20：從第 20 格開始送，模擬手機已經在編碼、連上時還沒輪到關鍵畫面
+  val skip = System.getenv("SKIP")?.toInt() ?: 0
   var vi = 0; var ai = 0
   // 依時間先後交錯送出
-  while (ai < aac.size && vi < v.frames.size) {
+  while (ai < aac.size && vi + skip < v.frames.size) {
     val vt = vi * 1_000_000L / 30; val at = ai * 1024L * 1_000_000 / rate
     val t = minOf(vt, at)
     val wait = t - (System.nanoTime() - start) / 1000
@@ -39,7 +51,7 @@ fun audioMain(a: Array<String>) {
       val b = aac[ai++]
       sendA(ByteBuffer.wrap(b), MediaCodec.BufferInfo().apply { set(0, b.size, t, 0) })
     } else {
-      val (key, nals) = v.frames[vi++]
+      val (key, nals) = v.frames[skip + vi++]
       val b = nals.fold(ByteArray(0)) { x, y -> x + startCode + y }
       sendV(ByteBuffer.wrap(b), MediaCodec.BufferInfo().apply { set(0, b.size, t, if (key) 1 else 0) })
     }
