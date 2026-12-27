@@ -167,6 +167,16 @@ class SettingsStore(context: Context) {
       .putString("cam_pass", c.passphrase).apply()
   }
 
+  /** 連這台導播機該用的 SRT 緩衝毫秒數（依上次量到的線路，見 RemoteLatency） */
+  fun loadRemoteLatency(host: String): Int =
+    if (prefs.getString("remote_latency_host", null) == host) prefs.getInt("remote_latency_ms", SRT_REMOTE_LATENCY_MS)
+    else SRT_REMOTE_LATENCY_MS
+
+  fun saveRemoteLatency(host: String, ms: Int) {
+    if (prefs.getString("remote_latency_host", null) == host && loadRemoteLatency(host) == ms) return
+    prefs.edit().putString("remote_latency_host", host).putInt("remote_latency_ms", ms).apply()
+  }
+
   fun loadChat() = ChatConfig(
     show = prefs.getBoolean("chat_show", true),
     ytApiKey = prefs.getString("yt_key", "") ?: "",
@@ -192,6 +202,9 @@ class SettingsStore(context: Context) {
  */
 /** 遠端（4G／5G、Tailscale、外網）用的 SRT 緩衝毫秒數：行動網路延遲和抖動大，太短會掉封包變成雪花 */
 const val SRT_REMOTE_LATENCY_MS = 1000
+
+/** 上次連同一台導播機時線路又快又穩，就用這個（見 RemoteLatency） */
+const val SRT_GOOD_LATENCY_MS = 700
 
 /** SRT 網址沒有指定 latency 時補上（毫秒） */
 fun srtWithLatency(url: String, ms: Int): String {

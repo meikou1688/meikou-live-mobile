@@ -21,8 +21,8 @@ android {
     applicationId = "com.meikou.live"
     minSdk = 24
     targetSdk = 36
-    versionCode = 44
-    versionName = "0.9.8"
+    versionCode = 45
+    versionName = "0.9.9"
     // 在 Android 模擬器上跑的測試（app/src/androidTest）：電腦上的 Java 測不到 Android 自己的網路行為
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
