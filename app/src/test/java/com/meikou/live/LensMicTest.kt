@@ -89,18 +89,22 @@ class LensMicTest {
 
   @Test fun askOnlyWhenItMatters() {
     val none = emptySet<String>()
-    assertEquals(wiredEar, MicRules.toAsk(MicRules.AUTO, listOf(phone, wiredEar), none, none))
+    assertEquals(null, MicRules.toAsk(MicRules.AUTO, listOf(phone, wiredEar), none, none))
+    assertEquals(usbEar, MicRules.toAsk(MicRules.AUTO, listOf(phone, usbEar), none, none))
     assertEquals(null, MicRules.toAsk(MicRules.AUTO, listOf(phone, buds), none, none))
-    assertEquals(null, MicRules.toAsk(MicRules.AUTO, listOf(phone, wiredEar, mini), none, none))
-    assertEquals(null, MicRules.toAsk(MicRules.AUTO, listOf(phone, wiredEar), none, setOf(wiredEar.key)))
-    assertEquals(null, MicRules.toAsk(phone.key, listOf(phone, wiredEar), none, none))
+    assertEquals(null, MicRules.toAsk(MicRules.AUTO, listOf(phone, usbEar, mini), none, none))
+    assertEquals(null, MicRules.toAsk(MicRules.AUTO, listOf(phone, usbEar), none, setOf(usbEar.key)))
+    assertEquals(null, MicRules.toAsk(phone.key, listOf(phone, usbEar), none, none))
   }
 
   @Test fun headsetIsRecognized() {
     val usb = AudioDeviceInfo.TYPE_USB_DEVICE; val sco = AudioDeviceInfo.TYPE_BLUETOOTH_SCO; val a2dp = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
     assertTrue(MicRules.isHeadset(AudioDeviceInfo.TYPE_WIRED_HEADSET, "", emptyList()))
     assertTrue(MicRules.isHeadset(usb, "耳機", listOf(usb to "耳機")))
-    assertEquals(false, MicRules.isHeadset(usb, "DJI", listOf(usb to "別的")))
+    // 有監聽孔的 mini mic 接收器不能當成耳機
+    for (n in listOf("DJI MIC MINI", "Insta360 Mic Air", "Wireless GO II RX"))
+      for (type in listOf(usb, AudioDeviceInfo.TYPE_USB_HEADSET)) assertEquals(n, false, MicRules.isHeadset(type, n, listOf(type to n)))
+    assertTrue(MicRules.isHeadset(AudioDeviceInfo.TYPE_USB_HEADSET, "Type-C Earphone", emptyList()))
     assertTrue(MicRules.isHeadset(sco, "Buds", listOf(a2dp to "Buds")))
     assertEquals(false, MicRules.isHeadset(sco, "Mic Mini", listOf(a2dp to "Buds")))
   }
@@ -119,6 +123,9 @@ class LensMicTest {
     assertEquals(null, EarRules.rank(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE))
     assertEquals(null, EarRules.rank(AudioDeviceInfo.TYPE_HDMI))
     assertTrue(EarRules.rank(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)!! < EarRules.rank(AudioDeviceInfo.TYPE_USB_DEVICE)!!)
+    // 藍牙耳機＋DJI 接收器：監聽到藍牙耳機，不是接收器的監聽孔
+    val r = { t: Int, n: String -> EarRules.order(EarRules.rank(t)!!, n) }
+    assertTrue(r(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Buds") < r(AudioDeviceInfo.TYPE_USB_HEADSET, "DJI MIC MINI"))
   }
 
   @Test fun peaksAndMeter() {

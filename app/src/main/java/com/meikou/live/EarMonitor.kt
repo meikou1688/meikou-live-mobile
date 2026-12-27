@@ -32,6 +32,9 @@ object EarRules {
     AudioDeviceInfo.TYPE_USB_DEVICE -> 4
     else -> null
   }
+
+  /** mini mic 接收器的監聽孔排最後：同時接著耳機時，聲音要到耳機 */
+  fun order(rank: Int, name: String) = if (MicRules.isMicReceiver(name)) rank + 10 else rank
 }
 
 /**
@@ -93,7 +96,8 @@ class EarMonitor(
   }
 
   private fun refresh() {
-    val d = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { rank(it.type) != null }.minByOrNull { rank(it.type)!! }
+    val d = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { rank(it.type) != null }
+      .minByOrNull { EarRules.order(rank(it.type)!!, it.productName?.toString().orEmpty()) }
     val old = out
     out = d
     if (old != null && old.id != d?.id) hush()

@@ -34,23 +34,31 @@ object MicRules {
   /**
    * 「自動」選哪一個：有 USB-C 接收器（DJI、RØDE、Hollyland、Insta360…）就用它，其次是有線麥克風，
    * 都沒有就用手機內建。藍牙不會自動選（音質是通話用的，而且多半是耳機），要自己指定。
-   * 有線、USB-C 耳機的麥克風也不會自動選，除非使用者說過要用它（allowed）。
+   * 有線耳機的麥克風也不會自動選；分不出來的 USB-C 裝置要使用者說過要用它（allowed）。
    */
   fun pickAuto(list: List<MicDevice>, allowed: Set<String> = emptySet()): MicDevice? =
     list.filter { it.kind != MicKind.BLUETOOTH && (!it.headset || it.key in allowed) }.minByOrNull { it.kind.rank }
 
-  /** 剛接上、還沒問過的有線或 USB-C 耳機；如果已經有更優先的外接麥克風就不用問 */
+  /**
+   * 剛接上、分不出是耳機還是麥克風接收器的 USB-C 裝置，問一次。
+   * 有線、藍牙耳機一律只拿來聽，不問；已經有更優先的外接麥克風也不用問。
+   */
   fun toAsk(pref: String, list: List<MicDevice>, allowed: Set<String>, denied: Set<String>): MicDevice? {
     if (pref != AUTO) return null
     val now = pickAuto(list, allowed)
-    return list.filter { it.headset && it.kind != MicKind.BLUETOOTH && it.key !in allowed && it.key !in denied }
+    return list.filter { it.headset && it.kind == MicKind.USB && it.key !in allowed && it.key !in denied }
       .minByOrNull { it.kind.rank }?.takeIf { now == null || it.kind.rank < now.kind.rank }
   }
 
+  /** 專業無線麥克風的接收器：有些有監聽孔，系統會當成耳機，用名稱認出來，插上就直接收音 */
+  private val MIC_NAMES = listOf("dji", "insta360", "rode", "røde", "hollyland", "lark", "wireless go", "wireless mic", "saramonic", "boya", "godox", "comica", "synco", "sennheiser profile", "receiver")
+  fun isMicReceiver(name: String): Boolean = name.lowercase().let { n -> MIC_NAMES.any { it in n } }
+
   /** 這個輸入是不是耳機：系統認得的耳機，或同名裝置也能放出聲音 */
   fun isHeadset(type: Int, name: String, outputs: List<Pair<Int, String>>): Boolean = when (type) {
-    AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET -> true
-    AudioDeviceInfo.TYPE_USB_DEVICE -> outputs.any { it.first == type && it.second == name }
+    AudioDeviceInfo.TYPE_WIRED_HEADSET -> true
+    AudioDeviceInfo.TYPE_USB_HEADSET -> !isMicReceiver(name)
+    AudioDeviceInfo.TYPE_USB_DEVICE -> !isMicReceiver(name) && outputs.any { it.first == type && it.second == name }
     AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> outputs.any { it.first == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && it.second == name }
     else -> type == AudioDeviceInfo.TYPE_BLE_HEADSET
   }
@@ -94,7 +102,7 @@ class MicManager(context: Context, private val post: (() -> Unit) -> Unit) {
   /** 目前實際使用的裝置 */
   var current by mutableStateOf<MicDevice?>(null); private set
 
-  /** 接上了有線或 USB-C 耳機，要問使用者要不要用它收音；還沒回答前維持原本的麥克風 */
+  /** 接上了分不出是耳機還是麥克風的 USB-C 裝置，要問使用者要不要用它收音；還沒回答前維持原本的麥克風 */
   var ask by mutableStateOf<MicDevice?>(null); private set
   /** 系統實際收音的裝置名稱；沒在直播、錄影時是 null */
   var actual by mutableStateOf<String?>(null); private set

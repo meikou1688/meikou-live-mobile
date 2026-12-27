@@ -186,7 +186,7 @@ fun MeikouApp(
 
     MessageToast(c)
 
-    // 接上有線、USB-C 耳機：先維持原本的麥克風，問過才換
+    // 分不出是耳機還是麥克風的 USB-C 裝置：先維持原本的麥克風，問過才換
     c.mics.ask?.let { d -> HeadsetAsk(c, d) }
 
     if (confirmEnd) {
@@ -213,8 +213,8 @@ fun HeadsetAsk(c: StreamController, d: MicDevice) {
     onDismissRequest = { c.mics.answer(d, use = false) },
     containerColor = C.Surface,
     title = { Text("要用「${d.name}」收音嗎？", color = C.Text) },
-    text = { Text("現在仍用「${c.mics.current?.name ?: "手機麥克風"}」收音。如果接的是耳機，只想拿來聽，就選「不要」。之後可以長按麥克風按鈕更改。", color = C.Muted) },
-    confirmButton = { TextButton(onClick = { c.mics.answer(d, use = false) }) { Text("不要，只拿來聽", color = C.Text, fontWeight = FontWeight.Bold) } },
+    text = { Text("現在仍用「${c.mics.current?.name ?: "手機麥克風"}」收音。分不出「${d.name}」是耳機還是麥克風接收器：是耳機就選「只拿來聽」。只會問這一次，之後可以長按麥克風按鈕更改。", color = C.Muted) },
+    confirmButton = { TextButton(onClick = { c.mics.answer(d, use = false) }) { Text("只拿來聽", color = C.Text, fontWeight = FontWeight.Bold) } },
     dismissButton = { TextButton(onClick = { c.mics.answer(d, use = true) }) { Text("用它收音", color = C.Text) } },
   )
 }
