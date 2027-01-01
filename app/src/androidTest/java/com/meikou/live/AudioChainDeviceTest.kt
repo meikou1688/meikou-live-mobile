@@ -43,6 +43,8 @@ class AudioChainDeviceTest {
     }
   }
 
+  private val WARM_UP = 10 // 開頭幾格不算平均
+
   private val nobody = object : ConnectChecker {
     override fun onConnectionStarted(url: String) {}
     override fun onConnectionSuccess() {}
@@ -86,8 +88,14 @@ class AudioChainDeviceTest {
     while (ex.sampleTime >= 0) { times.add(ex.sampleTime); if (!ex.advance()) break }
     ex.release()
     assertTrue("$bitrate：只錄到 ${times.size} 格", times.size > 100)
-    val perFrame = (times.last() - times.first()) / 1000.0 / (times.size - 1)
-    assertEquals("$bitrate：每格 AAC 的時間（毫秒）", 1024 * 1000.0 / AUDIO_RATE, perFrame, 0.6)
+    // 時間戳記是在讀麥克風「之前」取的，所以麥克風剛打開的等待時間（模擬器要 0.1 秒以上）會全部算在最前面一格。
+    // 那不是取樣率的問題：開頭另外檢查，之後的每一格才拿來算平均。
+    val gaps = times.zipWithNext { x, y -> (y - x) / 1000.0 }
+    val detail = "共 ${times.size} 格，開頭間隔 ${gaps.take(WARM_UP)}，最大 ${gaps.max()}（第 ${gaps.indexOf(gaps.max())} 格）"
+    android.util.Log.i("AudioChain", "$bitrate：$detail")
+    assertTrue("$bitrate：麥克風打開太久，$detail", gaps.take(WARM_UP).sum() < 1000)
+    val steady = gaps.drop(WARM_UP)
+    assertEquals("$bitrate：每格 AAC 的時間（毫秒），$detail", 1024 * 1000.0 / AUDIO_RATE, steady.average(), 0.6)
 
     // 解碼回來，音高要還是 1000 Hz
     val ended = AtomicBoolean(false)
