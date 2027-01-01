@@ -42,6 +42,11 @@ Meikou Live Mobile 是免費、開源的手機直播 APP（Android），可以�
 | Tally | TCP 47801，一行一個 JSON | 手機送 `{"t":"hello","id","key","name","device"}`（密碼不符會被拒絕），導播機推 `{"t":"tally","state":"pgm"|"pvw"|"off"}`，每 5 秒 `{"t":"ping"}` |
 | QR Code | | `meikoulive://cam?v=1&h=區網IP,Tailscale IP,外網IP&p=SRT埠&c=47801&id=訊號源ID&k=密碼&n=名稱`，手機同時試連 `h` 裡的位址 |
 
+## 隱私與聯絡
+
+- 隱私說明：<https://meikoulive.com/privacy/mobile>
+- 有問題請寫信到 <meikou.tw@gmail.com>，或到 [Issues](https://github.com/meikou1688/meikou-live-mobile/issues) 留言。
+
 ## 還沒做的
 
 - 直接登入 YouTube／Facebook 建立直播（目前用串流金鑰）
