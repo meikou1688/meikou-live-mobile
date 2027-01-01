@@ -58,6 +58,15 @@ bash scripts/build-tailnet.sh       # 第一次：編譯內建 Tailscale 元件�
 ./gradlew :app:assembleRelease      # APK 在 app/build/outputs/apk/release/
 ```
 
+### Google Play 版
+
+```bash
+./gradlew -Pstore=play :app:bundleRelease   # AAB 在 app/build/outputs/bundle/release/
+bash scripts/check-play.sh app/build/outputs/bundle/release/app-release.aab
+```
+
+程式和 GitHub 版相同，只差兩件事（Google Play 的規定）：不含 APP 自己更新（`src/github` 換成 `src/play`），省電例外改成帶使用者到系統設定。每次建置 Actions 都會產生 `MeikouLiveMobile-google-play`。上架步驟、商店文字、問卷答案在 [docs/play/README.md](docs/play/README.md)。
+
 正式簽章：把金鑰放在 `keystore/`，並建立 `keystore/release.properties`（`storeFile`、`storePassword`、`keyAlias`、`keyPassword`）。沒有的話會用 debug 金鑰簽章。`keystore/` 已列在 `.gitignore`，**不要上傳**。
 
 ## 使用的開源專案

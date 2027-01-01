@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只有 GitHub 版才有的部分。Google Play 版（-Pstore=play）不會合併這個檔案 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <!-- 軟體更新：下載新版後交給系統安裝程式（使用者按「安裝」才會裝）。Google Play 不准 APP 自己更新 -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <!-- 背景直播不被省電機制停掉（使用者按了才會問）。Google Play 只准少數種類的 APP 用，直播不在裡面 -->
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+  <application>
+    <provider
+      android:name="androidx.core.content.FileProvider"
+      android:authorities="${applicationId}.files"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+    </provider>
+  </application>
+</manifest>

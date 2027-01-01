@@ -9,3 +9,4 @@
 - **手機喇叭絕對不能放出節目的聲音**：錄影、導播機、直播中，任何情況都一樣（使用者的硬性規定）。聲音只能送進直播／錄影，或經 `EarMonitor` 從耳機監聽。`MediaPlayer` 音量一律 0，不要在別處新增會出聲的元件。耳機斷線時手機不出聲，送出的聲音不能中斷或改變。
 - 介面文字、文件一律台灣繁體中文。
 - 小工具、姓名標改動後，`RenderCheckTest` 會在電腦上把它們畫出來檢查（圖在 app/build/renders/）。
+- **Google Play 版**用 `-Pstore=play` 建置（AAB）。Google Play 不准 APP 自己更新，也不准直接要求省電例外：這兩樣只能放在 `src/github`，不要放回 `src/main`。`scripts/check-play.sh` 會檢查權限、16 KB 對齊和 targetSdk。上架資料在 `docs/play/README.md`，權限或資料用法有改就要一起改，Play Console 的資料安全表單和 https://meikoulive.com/privacy/mobile 也要跟著改。

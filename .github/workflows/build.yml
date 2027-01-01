@@ -67,7 +67,9 @@ jobs:
           fi
 
       - name: 測試
-        run: ./gradlew --no-daemon :app:testDebugUnitTest
+        run: |
+          ./gradlew --no-daemon :app:testDebugUnitTest
+          ./gradlew --no-daemon -Pstore=play :app:testDebugUnitTest
 
       # 在真的 Android（模擬器）上跑 app/src/androidTest：電腦上的 Java 測不到 Android 自己的網路行為
       # （v0.8.4 的 SrtPacer 綁到 IPv6 ::1，畫面送不進來，就是這樣漏掉的）
@@ -91,6 +93,7 @@ jobs:
             ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
             for i in $(seq 30); do L=$(adb shell cat /proc/loadavg | cut -d. -f1); [ "${L:-99}" -lt 3 ] && break; sleep 10; done; adb shell uptime
             ./gradlew --no-daemon :app:connectedDebugAndroidTest || { adb shell uptime; adb logcat -d -b crash | tail -200; exit 1; }
+            ./gradlew --no-daemon -Pstore=play :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.meikou.live.ScreenLayoutDeviceTest || { adb logcat -d -b crash | tail -200; exit 1; }
 
       - name: 編譯 APK
         run: ./gradlew --no-daemon :app:assembleRelease
@@ -106,6 +109,18 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           mkdir -p dist && cp "$APK" "dist/MeikouLiveMobile-v$VERSION.apk"
           (cd dist && sha256sum *.apk > SHA256.txt)
+
+      # Google Play 收 AAB。程式和 GitHub 版相同，只是不含「自己更新」（見 app/build.gradle.kts 的 -Pstore=play）
+      - name: 編譯 Google Play 上架檔（AAB）
+        run: |
+          ./gradlew --no-daemon -Pstore=play :app:bundleRelease
+          bash scripts/check-play.sh app/build/outputs/bundle/release/app-release.aab
+          mkdir -p dist-play && cp app/build/outputs/bundle/release/app-release.aab "dist-play/MeikouLiveMobile-v${{ steps.sign.outputs.version }}-GooglePlay.aab"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeikouLiveMobile-google-play
+          path: dist-play/*
 
       - uses: actions/upload-artifact@v4
         with:
