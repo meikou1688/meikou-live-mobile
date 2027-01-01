@@ -360,7 +360,8 @@ private fun StripChip(
       },
   ) {
     Column(
-      Modifier.width(52.dp).clip(RoundedCornerShape(10.dp))
+      // 這裡不要 clip 圓角：長名稱的頭尾會被圓角切掉
+      Modifier.width(52.dp)
         .pointerInput(l.id) {
           // 點一下＝顯示／隱藏；長按不動放開＝選單；長按後拖曳＝調整上下層；一開始就滑動＝捲動整排
           awaitEachGesture {

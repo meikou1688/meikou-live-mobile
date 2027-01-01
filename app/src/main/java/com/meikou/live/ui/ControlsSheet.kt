@@ -190,6 +190,8 @@ fun ControlsSheet(c: StreamController, landscape: Boolean, onClose: () -> Unit, 
 
     SectionLabel("軟體更新")
     Card { UpdateSection(c, k) { set(it) } }
+    SectionLabel("關於")
+    Card { AboutSection(c) }
     Hint("目前不支援：RTMP 影片來源、網頁小工具、播放清單（之後再加）。")
   }
 }
@@ -246,54 +248,25 @@ private fun SliderLine(
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
   Text(text, color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal)
 }
 
-/** 軟體更新：目前版本、檢查、下載進度、安裝；自動檢查／自動下載開關 */
+/** 關於：隱私說明、使用條款（用瀏覽器打開） */
 @Composable
-private fun UpdateSection(c: StreamController, k: com.meikou.live.Controls, set: (com.meikou.live.Controls) -> Unit) {
-  val u = c.updater
-  val context = androidx.compose.ui.platform.LocalContext.current
-  val busy = c.isBusy
-  Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text("目前版本 v${u.current}", color = C.Text, fontSize = 15.sp)
-    when (val st = u.state) {
-      is com.meikou.live.Updater.State.Idle -> {}
-      is com.meikou.live.Updater.State.Checking -> Text("正在檢查…", color = C.Muted, fontSize = 13.sp)
-      is com.meikou.live.Updater.State.UpToDate -> Text("已經是最新版", color = C.Green, fontSize = 13.sp)
-      is com.meikou.live.Updater.State.Failed -> Text(st.msg, color = Color(0xFFF2A33A), fontSize = 13.sp)
-      is com.meikou.live.Updater.State.Available -> {
-        Text("有新版 v${st.r.version}（約 ${st.r.apkSize / 1_000_000} MB）", color = C.Green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        if (st.r.notes.isNotBlank()) Text(st.r.notes, color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp)
-      }
-      is com.meikou.live.Updater.State.Downloading -> {
-        Text("下載中 ${(st.progress * 100).roundToInt()}%", color = C.Text, fontSize = 13.sp)
-        androidx.compose.material3.LinearProgressIndicator(progress = { st.progress }, modifier = Modifier.fillMaxWidth(), color = C.Green, trackColor = C.Border)
-      }
-      is com.meikou.live.Updater.State.Ready -> {
-        Text("v${st.r.version} 已下載好，按「安裝」更新", color = C.Green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        if (st.r.notes.isNotBlank()) Text(st.r.notes, color = C.Muted, fontSize = 12.sp, lineHeight = 18.sp)
-      }
+private fun AboutSection(c: StreamController) {
+  val context = LocalContext.current
+  @Composable fun link(title: String, url: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) {
+      runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { c.message = "打不開瀏覽器，網址是 $url" }
+    }, verticalAlignment = Alignment.CenterVertically) {
+      Text(title, color = C.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+      Text("›", color = C.Muted, fontSize = 15.sp)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      when (val st = u.state) {
-        is com.meikou.live.Updater.State.Available ->
-          PrimaryButton("下載新版", { u.download(st.r) }, Modifier.weight(1f), bg = C.Green, fg = Color.Black)
-        is com.meikou.live.Updater.State.Ready ->
-          PrimaryButton(if (busy) "結束直播／錄影後再安裝" else "安裝", {
-            u.install(context, st.file)?.let { c.message = it }
-          }, Modifier.weight(1f), bg = C.Green, fg = Color.Black, enabled = !busy)
-        is com.meikou.live.Updater.State.Downloading, is com.meikou.live.Updater.State.Checking -> {}
-        else -> PrimaryButton("檢查更新", { u.check() }, Modifier.weight(1f), bg = C.Surface2, fg = C.Text)
-      }
-    }
-    Divider()
-    ToggleLine("自動檢查新版", "開 APP 時檢查（6 小時最多一次），有新版會提示", k.autoUpdate) { set(k.copy(autoUpdate = it)) }
-    Divider()
-    ToggleLine("Wi‑Fi 下自動下載", "有新版時先在 Wi‑Fi 下載好；安裝還是要你按，直播中不會打擾", k.autoUpdateDownload) { set(k.copy(autoUpdateDownload = it)) }
-    Hint("新版從 GitHub（meikou1688/meikou-live-mobile）下載，會核對檔案雜湊；系統也會確認是同一把金鑰簽的才讓你覆蓋安裝，設定都會保留。")
   }
+  link("隱私說明", "https://meikoulive.com/privacy/mobile")
+  Divider()
+  link("使用條款", "https://meikoulive.com/terms")
 }
 
 /** 直播不中斷：勿擾、拒接電話、背景執行 */
@@ -347,9 +320,11 @@ private fun LiveGuardCard(c: StreamController, k: Controls, set: (Controls) -> U
     Divider()
     val app = Uri.fromParts("package", context.packageName, null)
     if (batteryOk) Hint("背景執行：已允許，切到別的 APP 時系統不會因為省電停掉直播。")
-    else PrimaryButton("允許背景直播", {
-      open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app), Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-    }, Modifier.fillMaxWidth().padding(vertical = 8.dp), bg = C.Surface2, fg = C.Text)
+    else {
+      PrimaryButton("允許背景直播", { open(*batteryIntents(app)) },
+        Modifier.fillMaxWidth().padding(vertical = 8.dp), bg = C.Surface2, fg = C.Text)
+      BATTERY_HINT?.let { Hint(it) }
+    }
     if (Build.MANUFACTURER.equals("vivo", true) || Build.BRAND.equals("iqoo", true)) {
       Hint("vivo 手機另外要到「設定 → 電池 → 背景耗電管理」，把 Meikou Live Mobile 設成允許（名稱會因系統版本不同）。")
       PrimaryButton("打開這個 APP 的系統設定", { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)) },
